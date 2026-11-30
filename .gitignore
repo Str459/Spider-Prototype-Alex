@@ -8,5 +8,6 @@ __pycache__/
 
 # Run outputs and Webots view state
 outputs/
+*_quick.npz
 *.wbproj
 *.mp4

@@ -113,7 +113,10 @@ def main(argv=None):
     p.add_argument("--quick", action="store_true", help="300 epochs per run")
     args = p.parse_args(argv)
     base = dict(BASE, **({"epochs": 300, "patience": 100} if args.quick else {}))
-    os.makedirs(OUT, exist_ok=True)
+    out, model_path = OUT, MODEL_PATH
+    if args.quick:                               # a pipeline check must never replace the real model or results
+        out, model_path = OUT + "_quick", MODEL_PATH.replace(".npz", "_quick.npz")
+    os.makedirs(out, exist_ok=True)
 
     jobs = [(name, dict(base, **change)) for name, changes in EXPERIMENTS.items() for change in changes]
     # the base configuration appears in several experiments: train each distinct configuration once
@@ -148,21 +151,21 @@ def main(argv=None):
     lines.append(f"\nfinal {final}\n  LOSO {sel['cv_rmse_deg']:.2f} deg; trained {epochs} epochs on all {len(data['X_train'])} "
                  f"frames of the {len(RUNS) - 1} non-test speeds; test-speed RMSE {test_rmse:.2f} deg, mean abs {test_mae:.2f} deg ({secs:.1f} s)")
     print(lines[-1], flush=True)
-    os.makedirs(os.path.dirname(MODEL_PATH), exist_ok=True)
+    os.makedirs(os.path.dirname(model_path), exist_ok=True)
     train_speeds = [RUNS[r] for r in data["train_runs"]]
     # the model remembers what it was trained on, so predict/benchmark can tell when the gaits have changed
-    nn.save(model, MODEL_PATH, speed_mean=data["speed_mean"], speed_std=data["speed_std"],
+    nn.save(model, model_path, speed_mean=data["speed_mean"], speed_std=data["speed_std"],
             train_runs=np.array(data["train_runs"]), held_out=HELD_OUT,
             speed_min=min(train_speeds), speed_max=max(train_speeds))
 
-    with open(os.path.join(OUT, "experiments.json"), "w") as f:
+    with open(os.path.join(out, "experiments.json"), "w") as f:
         json.dump({"base": base, "folds": FOLDS, "experiments": by_exp, "baseline_rmse_deg": b_rmse,
                    "baseline_mae_deg": b_mae, "final": {"config": final, "epochs": epochs, "loso": sel,
                                                          "train": hist["train"], "test_rmse_deg": test_rmse,
                                                          "test_mae_deg": test_mae}}, f)
-    with open(os.path.join(OUT, "summary.txt"), "w") as f:
+    with open(os.path.join(out, "summary.txt"), "w") as f:
         f.write("\n".join(lines) + "\n")
-    print(f"saved {MODEL_PATH} and {OUT}", flush=True)
+    print(f"saved {model_path} and {out}", flush=True)
 
 
 if __name__ == "__main__":

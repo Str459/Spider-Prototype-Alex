@@ -180,7 +180,11 @@ def main():
     if args.leg_motor:
         return leg_motor()
     quick = args.quick
-    os.makedirs(OUT, exist_ok=True)
+    out, model_path, leg_path = OUT, MODEL_PATH, LEG_MODEL_PATH
+    if quick:                                    # a pipeline check must never replace the real models or results
+        out, model_path, leg_path = (OUT + "_quick", MODEL_PATH.replace(".npz", "_quick.npz"),
+                                     LEG_MODEL_PATH.replace(".npz", "_quick.npz"))
+    os.makedirs(out, exist_ok=True)
 
     configs, index = [], {}                      # each distinct config is trained once
     plan = {}
@@ -215,7 +219,7 @@ def main():
     for p, q in zip(model.params, results[best][1]):
         p[...] = q
     d = build()
-    nn.save(model, MODEL_PATH, mean=d["mean"], std=d["std"])
+    nn.save(model, model_path, mean=d["mean"], std=d["std"])
     pred = unscale(model.forward(d["test"]["X"]))
     err = foot_error_cm(pred, d["test"]["feet"])
     axis = axis_distance(d["test"]["feet"])
@@ -224,7 +228,7 @@ def main():
     leg_model, _ = make(leg_cfg, 3, 3)
     for p, q in zip(leg_model.params, leg_params):
         p[...] = q
-    nn.save(leg_model, LEG_MODEL_PATH, mean=leg_mean, std=leg_std)
+    nn.save(leg_model, leg_path, mean=leg_mean, std=leg_std)
     f, _ = per_leg(d["test"]["feet"], d["test"]["angles"])
     leg_pred = from_per_leg(unscale(leg_model.forward((f - leg_mean) / leg_std), MOTOR_LO[:3], MOTOR_HI[:3]))
     leg_final = test_report(foot_error_cm(leg_pred, d["test"]["feet"]),
@@ -240,7 +244,7 @@ def main():
                     "n_params": {"body": n_params(model), "per_leg": n_params(leg_model)},
                     "gradient_check": grad_err, "ambiguity": {"pairs": pairs, "max_angle_gap_deg": worst},
                     "quick": quick}
-    with open(os.path.join(OUT, "results.json"), "w") as fh:
+    with open(os.path.join(out, "results.json"), "w") as fh:
         json.dump(results_json, fh)
 
     lines = [f"IK network results ({'QUICK RUN' if quick else 'full run'})", "",
@@ -265,13 +269,13 @@ def main():
                   f"{rep['foot_cm_mean_far_from_axis']:.2f} cm, {rep['hip_rmse_deg_far_from_axis']:.1f} deg"]
     lines.append(f"\nper-leg network trained in {leg_res['seconds']:.0f} s, best epoch {leg_res['best_epoch']}")
     text = "\n".join(lines)
-    with open(os.path.join(OUT, "summary.txt"), "w") as fh:
+    with open(os.path.join(out, "summary.txt"), "w") as fh:
         fh.write(text + "\n")
     print("\n" + text)
 
     assert grad_err < 1e-5, grad_err
     assert final["foot_cm_mean"] < (20 if quick else 5), final["foot_cm_mean"]
-    print(f"\nsaved {MODEL_PATH}\nsaved {LEG_MODEL_PATH}\nresults in {OUT}")
+    print(f"\nsaved {model_path}\nsaved {leg_path}\nresults in {out}")
 
 
 if __name__ == "__main__":

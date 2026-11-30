@@ -70,6 +70,9 @@ def main():
         flag = "  <- idle legs: check this gait" if m.get("idle_legs") else ""
         print(f"{n:24s} {speeds[n]:8.3f} {8 - m.get('idle_legs', 0):11.0f}/8{flag}")
     v = np.sort(list(speeds.values()))
+    if len(v) < 4:          # fewer than option A can train on at all: likely a Webots problem, so keep the old file
+        raise SystemExit(f"only {len(v)} gaits measured successfully: {SPEEDS} NOT written (the old one is kept). "
+                         "Check the 'walk failed' messages above, or the gaits that fell.")
     if len(v) < MIN_GAITS:
         print(f"warning: only {len(v)} usable gaits; option A needs at least {MIN_GAITS}")
     if (np.diff(v) < 0.01).any():
