@@ -1,0 +1,109 @@
+"""Step 1 of the data pipeline: check every GA gait and measure its real speed in Webots.
+
+    cd spider_rebuild
+    python -m part2_nn.measure_speeds          # -> data/ga_gaits/speeds.json
+    python -m part2_nn.measure_speeds --check  # self-check of the file check only (no Webots)
+
+Put the GA's gaits in data/ga_gaits/ as <name>.csv, one gait per file, in the format the GA writes:
+a header row with the 24 Webots motor names, then 300 rows (one cycle, 2 s) of 24 motor angles in
+radians, legs in the brief's order L1 L2 L3 L4 R4 R3 R2 R1, each (hip, thigh, knee).
+For option A the gaits should be ONE family at different speeds (the GA's target-speed mode, each run
+started from the same gait), at least MIN_GAITS of them: the network interpolates between neighbouring
+speeds, which only means something if neighbouring gaits are similar.
+
+Each gait is checked (shape, motor names, angles inside the motor limits), then walked 4 cycles in
+Webots with self-collision on; its speed (forward distance / 4, metres per cycle) is what the network
+is given as input: what the gait really does in physics, not what the GA aimed for.
+Gaits that fell, failed to run or did not move forward are LEFT OUT of speeds.json (a partial distance
+would pair a normal-looking gait with a wrong speed); they are listed so they can be fixed or removed.
+"""
+import glob
+import json
+import os
+import sys
+
+import numpy as np
+
+from part2_nn.ik.kinematics import FRAMES, MOTOR_HI, MOTOR_LO, MOTOR_NAMES
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+GA_DIR = os.path.join(ROOT, "data", "ga_gaits")
+SPEEDS = os.path.join(GA_DIR, "speeds.json")
+MIN_GAITS = 6               # option A: test + 3 validation speeds + the slowest and fastest kept for training
+LIMIT_TOL = 1e-6            # rounding slack on the motor limits (training targets must fit inside them)
+
+
+def check(path):
+    """-> the gait's (300, 24) angles; raises ValueError with a clear message if the file is not in the GA format."""
+    with open(path, encoding="utf-8-sig") as f:          # -sig: a CSV saved from Excel starts with an invisible BOM
+        header = f.readline().strip().split(",")
+    if header != MOTOR_NAMES:
+        raise ValueError(f"{path}: header must be the 24 motor names in order {MOTOR_NAMES[:3]}... got {header[:3]}...")
+    frames = np.loadtxt(path, delimiter=",", skiprows=1, encoding="utf-8-sig")
+    if frames.shape != (FRAMES, 24):
+        raise ValueError(f"{path}: expected {FRAMES} rows x 24 angles, got {frames.shape}")
+    if (frames < MOTOR_LO - LIMIT_TOL).any() or (frames > MOTOR_HI + LIMIT_TOL).any():
+        raise ValueError(f"{path}: angles outside the motor limits (radians expected, not degrees?)")
+    return frames
+
+
+def main():
+    """Check every gait file, walk each in Webots, print the table and save the usable ones to speeds.json."""
+    from part2_nn.ik.webots import CYCLES, save_gait, walk_all      # Webots is only needed here
+    files = sorted(glob.glob(os.path.join(GA_DIR, "*.csv")))
+    if not files:
+        raise SystemExit(f"no gaits in {GA_DIR}")
+    print(f"{len(files)} gait files: {', '.join(os.path.basename(f) for f in files)}", flush=True)
+    names = [os.path.splitext(os.path.basename(p))[0] for p in files]
+    folders = {n: save_gait("ga_" + n, check(p)) for n, p in zip(names, files)}
+    walked = walk_all(folders.values())
+    speeds, left_out = {}, []
+    print(f"{'gait':24s} {'m/cycle':>8s} {'legs stepping':>14s}")
+    for n, folder in folders.items():
+        m = walked[folder]
+        if m is None or m.get("fell") or m["forward"] <= 0:
+            left_out.append(n)
+            why = "walk failed" if m is None else "fell" if m.get("fell") else "no forward motion"
+            print(f"{n:24s} {'-':>8s}   left out: {why}")
+            continue
+        speeds[n] = round(m["forward"] / CYCLES, 6)
+        flag = "  <- idle legs: check this gait" if m.get("idle_legs") else ""
+        print(f"{n:24s} {speeds[n]:8.3f} {8 - m.get('idle_legs', 0):11.0f}/8{flag}")
+    v = np.sort(list(speeds.values()))
+    if len(v) < MIN_GAITS:
+        print(f"warning: only {len(v)} usable gaits; option A needs at least {MIN_GAITS}")
+    if (np.diff(v) < 0.01).any():
+        print("warning: two gaits within 0.01 m/cycle of each other: the network gets near-identical inputs "
+              "with different targets; keep one of them")
+    with open(SPEEDS, "w") as fh:
+        json.dump(speeds, fh, indent=1)
+    print(f"saved {SPEEDS} ({len(speeds)} gaits{'; left out: ' + ', '.join(left_out) if left_out else ''})")
+
+
+def _self_check():
+    """check() accepts a good file (also with a BOM) and rejects degrees, a wrong shape and a wrong header."""
+    import tempfile
+    d = tempfile.mkdtemp()
+    good = np.zeros((FRAMES, 24))
+
+    def write(name, frames, header=",".join(MOTOR_NAMES), encoding="utf-8"):
+        path = os.path.join(d, name)
+        with open(path, "w", encoding=encoding) as f:
+            f.write(header + "\n" + "\n".join(",".join(f"{a:.6f}" for a in row) for row in frames) + "\n")
+        return path
+
+    assert check(write("good.csv", good)).shape == (FRAMES, 24)
+    assert check(write("bom.csv", good, encoding="utf-8-sig")).shape == (FRAMES, 24)
+    for name, frames, header in (("degrees.csv", good + 60.0, ",".join(MOTOR_NAMES)),
+                                 ("short.csv", good[:100], ",".join(MOTOR_NAMES)),
+                                 ("header.csv", good, ",".join(reversed(MOTOR_NAMES)))):
+        try:
+            check(write(name, frames, header))
+        except ValueError:
+            continue
+        raise AssertionError(f"check() accepted {name}")
+    print("measure_speeds self-check passed: good and BOM files accepted; degrees, short file, wrong header rejected")
+
+
+if __name__ == "__main__":
+    _self_check() if "--check" in sys.argv else main()

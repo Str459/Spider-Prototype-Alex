@@ -1,0 +1,12 @@
+# Course materials: never publish (this repo is public)
+Info/
+*.pdf
+
+# Python
+__pycache__/
+*.pyc
+
+# Run outputs and Webots view state
+outputs/
+*.wbproj
+*.mp4
