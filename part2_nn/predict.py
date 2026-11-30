@@ -4,7 +4,7 @@
     python -m part2_nn.predict                    # the held-out test speed -> outputs/nn_speed_<speed>/
     python -m part2_nn.predict 0.12 0.24 0.30 0.45
 
-This is the network as the CONTROLLER: give it a speed, it gives every joint angle of one cycle (one forward
+This is the network as the controller: give it a speed, it gives every joint angle of one cycle (one forward
 pass per frame: input [sin phase, cos phase, normalised speed] -> 24 angles). It writes the same
 best_gait.csv format as the GA (header of motor names, 300 rows of motor angles), so the network's gaits are
 walked exactly like the GA's: python -m part2_nn.benchmark compares them in Webots, and the Webots

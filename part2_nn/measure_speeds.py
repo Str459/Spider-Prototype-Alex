@@ -7,14 +7,14 @@
 Put the GA's gaits in data/ga_gaits/ as <name>.csv, one gait per file, in the format the GA writes:
 a header row with the 24 Webots motor names, then 300 rows (one cycle, 2 s) of 24 motor angles in
 radians, legs in the brief's order L1 L2 L3 L4 R4 R3 R2 R1, each (hip, thigh, knee).
-For option A the gaits should be ONE family at different speeds (the GA's target-speed mode, each run
+For option A the gaits should be one family at different speeds (the GA's target-speed mode, each run
 started from the same gait), at least MIN_GAITS of them: the network interpolates between neighbouring
 speeds, which only means something if neighbouring gaits are similar.
 
 Each gait is checked (shape, motor names, angles inside the motor limits), then walked 4 cycles in
 Webots with self-collision on; its speed (forward distance / 4, metres per cycle) is what the network
 is given as input: what the gait really does in physics, not what the GA aimed for.
-Gaits that fell, failed to run or did not move forward are LEFT OUT of speeds.json (a partial distance
+Gaits that fell, failed to run or did not move forward are left out of speeds.json (a partial distance
 would pair a normal-looking gait with a wrong speed); they are listed so they can be fixed or removed.
 """
 import glob

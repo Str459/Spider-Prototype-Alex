@@ -1,9 +1,10 @@
 # M33174 spider coursework: Part 2, neural networks
 
-Part 2 of the spider coursework for group 8. The module brief says: "Part 2 involves using the output of the GA to train a multi layer Neural Network", with "the GA as the data generator and the NN as the controller". Both networks here are multilayer perceptrons written from scratch in numpy (forward pass, backpropagation, Adam and SGD, early stopping), with PyTorch used only to check them.
+This is Part 2 of group 8's spider coursework. The brief asks for the output of the GA to train a multilayer neural network, with the GA generating the data and the network acting as the controller. Both networks here are multilayer perceptrons written from scratch in numpy: forward pass, backpropagation, Adam and SGD, and early stopping. PyTorch is used only to check them.
 
-- **Option A, the main network (the GA's output trains it):** the GA's gaits become a supervised training set. Input `[sin phase, cos phase, speed]`, output the 24 joint angles. Given any speed, the network produces a whole gait: it is the controller. Its gaits are benchmarked against the GA's own gaits in Webots.
-- **Option E, the second network (inverse kinematics):** input a foot position, output that leg's 3 joint angles. Trained on poses from the forward kinematics and tested on the GA's gaits; it also turns spider-like foot paths into walking gaits.
+Option A is the main network. The GA's gaits become its training set: the input is `[sin phase, cos phase, speed]` and the output is the 24 joint angles, so given any speed the network produces a whole gait. Its gaits are benchmarked against the GA's own gaits in Webots.
+
+Option E is the second network, for inverse kinematics. It takes a foot position and returns that leg's 3 joint angles. It is trained on poses from the forward kinematics and tested on the GA's gaits, and it also turns spider-like foot paths into walking gaits.
 
 ```
 data/ga_gaits/          the GA's gaits (<name>.csv: 300 frames x 24 motor angles) + speeds.json (measured)
@@ -23,7 +24,7 @@ outputs/                results and figures (not in git; regenerate with the com
 ```
 
 ## How to run
-Needs Python 3 with numpy and matplotlib; PyTorch only for the comparisons; Webots R2025a for anything that walks a gait (set `WEBOTS_EXE` if it isn't in the default install folder). The repository is self-contained: the world, the spider proto and the two controllers are in `webots/`, and nothing here uses the GA's code, only its output gaits.
+You need Python 3 with numpy and matplotlib. PyTorch is only needed for the comparisons, and Webots R2025a for anything that walks a gait (set `WEBOTS_EXE` if Webots isn't in its default install folder). The repository has everything Webots needs in `webots/`, and it uses only the GA's output gaits, none of its code.
 
 ```bash
 cd spider_rebuild
@@ -42,12 +43,12 @@ python -m part2_nn.ik.foot_gait            # spider-like foot-path gaits (Webots
 python -m part2_nn.ik.compare_pytorch      # option E in PyTorch
 ```
 
-To watch a gait, open `webots/worlds/spider.wbt` in Webots. Its robot runs `gait_player` on `nn_speed_0.300` with heading feedback; change `controllerArgs` to another folder in `outputs/` (e.g. `["foot_pose_s0.40_h0.24_d0.50"]`), or to any `best_gait.csv` path.
+To watch a gait, open `webots/worlds/spider.wbt` in Webots. Its robot runs `gait_player` on `nn_speed_0.300` with heading feedback. Change `controllerArgs` to another folder in `outputs/` (for example `["foot_pose_s0.40_h0.24_d0.50"]`) or to the path of any `best_gait.csv`.
 
 ## Training on a different GA's gaits
-The gaits in `data/ga_gaits/` now are from the GA in our earlier project. To train on the group's GA instead:
-1. Replace the files in `data/ga_gaits/` with the GA's gaits, one `<name>.csv` per gait: a header row of the 24 motor names, then 300 rows of motor angles in radians, legs in the order L1 L2 L3 L4 R4 R3 R2 R1, each (hip, thigh, knee). For option A they should be one family at different speeds (the GA evolving one gait per target speed, every run starting from the same gait), at least 6 of them.
-2. `python -m part2_nn.measure_speeds`: checks each file (it stops with a clear message if the format is wrong), walks each gait in Webots, and saves the measured speeds. It warns about gaits that fell, idle legs, or two gaits at nearly the same speed.
-3. Rerun from `train_speed` down. The test speed and the validation speeds are chosen automatically from the gaits present (`speed_data.choose_splits`); nothing else needs editing. Option E's training doesn't use the GA's gaits; rerun `ik.gait_test --walk` to test it on the new ones.
+The gaits in `data/ga_gaits/` come from the GA in our earlier project. To train on the group's GA instead:
+1. Replace the files in `data/ga_gaits/` with the GA's gaits, one `<name>.csv` per gait. Each file has a header row of the 24 motor names, then 300 rows of motor angles in radians, legs in the order L1 L2 L3 L4 R4 R3 R2 R1, each (hip, thigh, knee). For option A you need at least 6 gaits from one family at different speeds, which means the GA evolving one gait per target speed, with every run starting from the same gait.
+2. Run `python -m part2_nn.measure_speeds`. It checks each file and stops with a clear message if the format is wrong. It then walks each gait in Webots and saves the measured speeds, warning about gaits that fell, idle legs, or two gaits at nearly the same speed.
+3. Rerun everything from `train_speed` down. The test and validation speeds are chosen from the gaits present (`speed_data.choose_splits`), so nothing else needs editing. Option E's training doesn't use the GA's gaits; rerun `ik.gait_test --walk` to test it on the new ones.
 
-Progress, results and the reasons behind each choice are in `PROGRESS.md`.
+Progress, results and the reason for each choice are in `PROGRESS.md`.

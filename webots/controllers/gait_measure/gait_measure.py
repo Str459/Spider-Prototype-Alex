@@ -5,7 +5,7 @@
 The gait is a folder (absolute, or relative to spider_rebuild/) holding best_gait.csv: a header row of the
 24 motor names, then 300 rows of motor angles = one cycle, played in 2 s. The robot stands up, that state
 is saved, the gait's first pose is taken over 1.5 s, then `cycles` cycles are played, interpolating
-between frames every physics step. Every step the body position and orientation and the 24 MEASURED joint
+between frames every physics step. Every step the body position and orientation and the 24 measured joint
 angles are recorded; the feet are placed with the forward kinematics of the measured angles (exact for
 rigid links, and it sees a leg blocked by self-collision, which the commanded angles would not).
 
@@ -35,7 +35,7 @@ STAND = np.tile([0.0, -1.07, 0.58], 8) * np.repeat(SIDE, 3)          # stock sta
 MIN_BODY_HEIGHT = 0.25      # body centre height (m); the box is 0.3 tall, so below this it sags towards the floor
 CONTACT_Z = 0.04            # a foot tip (tibia end, radius 0.02) below this height is on the floor
 LIFT_CAP = 0.10             # lift is reported as a share of this (0..1)
-MIN_LIFT = 0.05             # a leg "steps" only if its foot touches down AND rises at least this high
+MIN_LIFT = 0.05             # a leg "steps" only if its foot touches down and rises at least this high
 
 
 def leg_metrics(pos, rot, angles):

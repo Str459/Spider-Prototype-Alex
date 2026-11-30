@@ -12,7 +12,7 @@ FOLDS and HELD_OUT are chosen from whatever GA gaits are in data/ga_gaits/ (spee
 Why: validating on random frames of the training gaits (first attempt) rewarded the models that
 memorised the training speeds best, and those were the worst on a new speed.
 
-Each experiment changes ONE setting of BASE. The final model is the single configuration with the
+Each experiment changes one setting of BASE. The final model is the single configuration with the
 lowest leave-one-speed-out error of all trained (combining each experiment's best setting was tried
 first: 128x128 + lr 0.03 + batch 16 together diverged, best epoch ~3, though each helped alone).
 It is retrained on all non-test speeds for its folds' mean best epoch and saved to

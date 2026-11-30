@@ -25,10 +25,10 @@ Final networks (the brief's "Neural Network Details"):
     data               ik_data.build: 50,000 random poses through the forward kinematics, split 40k train /
                        5k validation / 5k test; inputs standardised with the training mean and std
 
-How the settings were chosen: each experiment changes ONE setting of BASE (learning rate for Adam and for
+How the settings were chosen: each experiment changes one setting of BASE (learning rate for Adam and for
 SGD with momentum, activation, architecture, batch size), so any difference is caused by that setting.
 Every run trains on the same 40k samples, early-stops on the 5k validation samples, and is scored by the
-mean validation FOOT error in cm (where the predicted angles put each foot, through the forward
+mean validation foot error in cm (where the predicted angles put each foot, through the forward
 kinematics), not the loss: on the robot, what matters is where the foot lands, and near a hip's rotation
 axis many hip angles put the foot in the same place. The lowest-scoring run becomes the final whole-body
 model; only then is the test set used, once, to report its error (so the test set never influences a choice).

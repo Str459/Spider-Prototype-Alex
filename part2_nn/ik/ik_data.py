@@ -54,7 +54,7 @@ def unscale(y, lo=MOTOR_LO, hi=MOTOR_HI):
 
 def build(seed=0, n=N_SAMPLES, box="pose"):
     """The whole dataset, split 40k / 5k / 5k. Inputs are standardised per coordinate with the
-    mean and std of the TRAINING feet only (the test set must not leak into anything we fit).
+    mean and std of the training feet only (the test set must not leak into anything we fit).
     Why standardise: foot x spans about 4 m but z under 2 m; scaled to mean 0, std 1, every input
     matters equally at the start and the first tanh layer starts in its steep, non-saturated range."""
     rng = np.random.default_rng(seed)

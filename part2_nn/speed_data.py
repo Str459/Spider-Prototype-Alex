@@ -18,7 +18,7 @@ The pipeline (the module brief: "the GA as the data generator and the NN as the 
 Inputs
     sin(phase), cos(phase): phase = 2 pi k / 300 for frame k. Two numbers instead of one so the
         input is continuous around the cycle (frame 299 is next to frame 0, not 299 units away).
-    speed: the gait's MEASURED speed in Webots (metres per cycle over 4 cycles, measure_speeds.py), not its
+    speed: the gait's measured speed in Webots (metres per cycle over 4 cycles, measure_speeds.py), not its
         GA target: the network should learn what the gait actually does.
         Normalised with the training speeds' mean and std so all inputs have a similar scale.
 Outputs
@@ -30,8 +30,8 @@ Outputs
 Splits
     test: one whole speed (HELD_OUT, the median speed, chosen by choose_splits) never seen in training.
         Frames of one gait are near-copies of each other, so a random frame split would leak and
-        hide whether the network can produce a NEW speed.
-    validation: by default a WHOLE other speed (val_run), used for early stopping and for choosing
+        hide whether the network can produce a new speed.
+    validation: by default a whole other speed (val_run), used for early stopping and for choosing
         hyperparameters (leave-one-speed-out). A random 15% of the training frames was tried first:
         configurations that fitted those best were the worst on a new speed (they overfit the
         speeds they had seen), so random-frame validation chose the wrong models.
@@ -49,7 +49,7 @@ from part2_nn.measure_speeds import GA_DIR, MIN_GAITS, ROOT, SPEEDS
 
 def _load_speeds():
     """Measured speed of each GA gait (m per cycle), written by measure_speeds.py: forward distance over 4
-    cycles in Webots / 4. The network gets the MEASURED speed, what the gait really does in physics.
+    cycles in Webots / 4. The network gets the measured speed, what the gait really does in physics.
     Checked against the gait files, so swapped-in gaits can't be trained with stale speeds."""
     if not os.path.exists(SPEEDS):
         raise SystemExit(f"{SPEEDS} missing: put the GA gaits in data/ga_gaits/ and run python -m part2_nn.measure_speeds")
