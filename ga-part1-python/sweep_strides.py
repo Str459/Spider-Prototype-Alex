@@ -1,18 +1,12 @@
-"""Run the Part 1 GA at several stride lengths: a family of gaits at different speeds for Part 2.
+"""Runs the Part 1 GA at different stride lengths to get gaits at different speeds for Part 2.
 
-    python sweep_strides.py            # -> results/stride_family/stride_<s>.csv + cycle.json
+    python sweep_strides.py            # saves results/stride_family/stride_<s>.csv + cycle.json
 
-Part 2's speed network learns how a gait changes with walking speed, so it needs the GA's gait at several
-speeds, all made the same way. Each stride runs exactly the GA in run_part1.py (same settings and seed):
-the walking pattern's foot targets are built with that stride, the GA evolves the 300 poses on the
-coursework model, then webots_mapping.py evolves the corresponding Webots motor poses. Only the stride
-differs between gaits, so neighbouring gaits are similar, which is what lets the network interpolate.
-
-Each gait gets the main run's checks (run_part1.check_gait on the coursework model, then webots_mapping's
-motor limits, foot tracking and joint speed); a gait that fails any of them is left out. Kept gaits are
-written in the format Part 2 reads: a header of the 24 Webots motor names, then 300 rows of motor angles
-in radians. cycle.json records how to play them: 300 frames x 0.016 s = 4.8 s per cycle, starting in the
-first pose (as ga_playback.py does).
+The network in Part 2 needs the same kind of gait at several speeds. Each stride uses exactly the
+same GA as run_part1.py (same settings and seed), only the stride is different, so the gaits are
+similar to each other. Every gait gets the same checks as the main run and is left out if it fails.
+The gaits are saved with the 24 motor names as the header and 300 rows of angles in radians.
+cycle.json says how to play them: 300 frames x 0.016 s = 4.8 s per cycle, starting in the first pose.
 """
 import json
 from concurrent.futures import ProcessPoolExecutor
@@ -23,14 +17,13 @@ import run_part1 as part1
 from ga import FIRST_SETTINGS, FOLLOW_SETTINGS, SEED, evolve_cycle
 from webots_mapping import FRAME_SECONDS, MOTORS, export_webots_gait
 
-# 0.44 = the main run's stride. Past 0.60 the speed stops rising in Webots (a longer stride leaves legs
-# idle), so a longer stride would give the same speed as a shorter one with a very different gait.
+# strides from 0.24 to 0.60 (0.44 is the main run). Above 0.60 the robot doesn't get any faster in Webots
 STRIDES = tuple(round(s, 2) for s in np.arange(0.24, 0.601, 0.04))
 OUT = part1.RESULTS / "stride_family"
 
 
 def gait_for_stride(stride):
-    """-> (stride, Webots gait (300, 24) or None, metrics dict or the error message)."""
+    """Run the GA for one stride. Returns (stride, gait or None, metrics or the error message)."""
     neutral_feet = part1.foot_positions(np.array([part1.NEUTRAL]))[0]
     targets, stance = part1.walking_targets(neutral_feet, stride)
     angles, history, seam_before = evolve_cycle(targets, part1.NEUTRAL, part1.foot_positions,
@@ -45,14 +38,14 @@ def gait_for_stride(stride):
 
 
 def main():
-    """Run every stride in parallel, keep the gaits that pass the checks, write them out."""
+    """Run all the strides in parallel and save the ones that pass."""
     OUT.mkdir(parents=True, exist_ok=True)
     with ProcessPoolExecutor() as pool:
         results = list(pool.map(gait_for_stride, STRIDES))
     for stride, mapped, result in results:
         path = OUT / f"stride_{stride:.2f}.csv"
         if mapped is None:
-            path.unlink(missing_ok=True)            # never leave an older passing run's gait behind
+            path.unlink(missing_ok=True)            # delete an old file for this stride if there is one
             print(f"stride {stride:.2f}: left out ({result})")
             continue
         print(f"stride {stride:.2f}: kept, worst foot error {result['webots_max_foot_error_m'] * 100:.2f} cm, "

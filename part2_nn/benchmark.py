@@ -1,22 +1,15 @@
-"""Benchmark the network-controlled gaits against the raw GA gaits, in Webots (run after train_speed).
+"""Compares the network's gaits with the GA's gaits (run after train_speed).
 
-    cd spider_rebuild
-    python -m part2_nn.benchmark
+Run from the repo folder:  python -m part2_nn.benchmark
 
-The module brief asks for "benchmarking the NN-controlled gait against the raw GA-generated baseline".
-For every GA gait in data/ga_gaits/ the speed network is asked for a gait at that gait's measured speed;
-the two are compared on two measures:
-1. Foot position, a measure like the GA's: the GA scores its poses mainly by how closely the feet follow its
-   planned walking pattern, so the network is scored on how far its feet are from the GA's feet, frame by
-   frame (forward kinematics, body frame, mean and worst over the cycle, in cm). No physics needed.
-2. Physics: both are walked 4 cycles in Webots (self-collision on) and compared on distance, foot sliding,
-   body tilt, heading change, and whether all 8 legs step. measure_speeds already checked the GA's gaits
-   this way before training, so both parts are judged in the same physics.
-The test speed (never trained on) is marked and reported separately in the summary. A walk that fell is
-marked FELL and left out of the averages (its distance is only up to the fall).
-Then it asks the network for the speed halfway between each pair of neighbouring GA gaits, where the GA has
-no gait at all: this is what the network adds over the GA's fixed set of gaits.
-Writes outputs/nn_speed/benchmark.txt; the network gaits are in outputs/nn_speed_<speed>/.
+For every GA gait we ask the network for a gait at the same speed and compare them in two ways:
+1. Feet: how far the network's feet are from the GA's feet in every frame (in cm), using the
+   forward kinematics. This is similar to how the GA scores its own poses.
+2. Physics: both gaits are walked 4 cycles in Webots (self-collision on) and we compare distance,
+   foot sliding, tilt, heading and whether all 8 legs step. If a walk falls over it is marked FELL
+   and not counted in the averages.
+Then we also ask the network for speeds halfway between the GA's gaits, where the GA has no gait.
+Results are saved to outputs/nn_speed/benchmark.txt.
 """
 import os
 
@@ -31,27 +24,27 @@ from part2_nn.train_speed import MODEL_PATH, OUT
 
 
 def foot_error_cm(net, ga):
-    """Distance between the network's and the GA's feet, every frame and leg (body frame) -> (mean, worst) in cm."""
+    """Mean and worst distance between the network's feet and the GA's feet, in cm."""
     d = np.linalg.norm(forward_kinematics(net)[..., 3, :] - forward_kinematics(ga)[..., 3, :], axis=-1)
     return 100 * d.mean(), 100 * d.max()
 
 
 def main():
-    """Walk every GA gait and the network's gait at the same speed, then the in-between speeds; write benchmark.txt."""
+    """Walk every GA gait and the network's version of it, then the in-between speeds, and write the table."""
     _, extra = nn.load(MODEL_PATH)
     trained, held_out = set(map(str, extra["train_runs"])), str(extra["held_out"])
-    if trained | {held_out} != set(RUNS):                 # the gaits changed since the model was trained
+    if trained | {held_out} != set(RUNS):                 # model was trained on different gaits
         raise SystemExit("the model was trained on different GA gaits than data/ga_gaits/speeds.json lists: "
                          "run python -m part2_nn.train_speed first")
     order = sorted(RUNS, key=RUNS.get)
     pairs = [(run, RUNS[run], save_gait("ga_" + run, load_frames(run)), write_gait(RUNS[run])) for run in order]
     v = [RUNS[r] for r in order]
-    between = [(a + b) / 2 for a, b in zip(v, v[1:])]     # halfway between neighbours: never on a GA speed
+    between = [(a + b) / 2 for a, b in zip(v, v[1:])]     # speeds halfway between the GA's gaits
     extra_runs = [(s, write_gait(s)) for s in between]
     walked = walk_all([f for _, _, ga, net in pairs for f in (ga, net)] + [f for _, f in extra_runs])
 
     def cols(m):
-        """One walk's distance, sliding, mean tilt, heading change and legs stepping, as table columns."""
+        """Format one walk's results as table columns."""
         if m is None:
             return f"{'walk failed':>38s}"
         return (f"{m['forward']:6.2f}m {m.get('slide', np.nan):6.2f}m {np.degrees(m.get('pitch', np.nan)):5.1f}d "

@@ -1,12 +1,10 @@
-"""Gait files and Webots: save a gait, walk gaits headless in Webots, read back what happened.
-(Used by measure_speeds, predict and benchmark.)
+"""Helper functions for saving gaits and walking them in Webots without the window.
+Used by measure_speeds, predict and benchmark.
 
-Everything Webots needs is in this repository: webots/worlds/spider.wbt (the course's world, its standing
-start state kept), webots/protos/SpiderOctopod.proto and the measuring controller
-webots/controllers/gait_measure. A gait is a folder holding best_gait.csv (a header of motor names, then
-300 rows of 24 motor angles). walk() writes a temporary copy of the world whose robot runs gait_measure on
-that folder, runs Webots headless, and parses the controller's line
-"measure <folder>: forward +x.xxx slide +x.xxx pitch +x.xxx fell +x ..." plus its path line (heading).
+The Webots files are in webots/ (the world spider.wbt, the robot proto and the gait_measure
+controller). A gait is a folder with best_gait.csv in it. walk() makes a copy of the world that
+runs gait_measure on that folder, runs Webots, and reads the results it prints
+("measure <folder>: forward ... slide ... pitch ... fell ...").
 """
 import json
 import os
@@ -19,34 +17,30 @@ import numpy as np
 
 from part2_nn.kinematics import MOTOR_NAMES
 
-ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))   # spider_rebuild
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))   # the repo folder
 WORLDS = os.path.join(ROOT, "webots", "worlds")
-# Webots R2025a's default install folder on Windows; set WEBOTS_EXE when it is elsewhere
+# where Webots R2025a installs on Windows by default; set WEBOTS_EXE if yours is somewhere else
 WEBOTS = os.environ.get("WEBOTS_EXE", os.path.join(os.environ.get("LOCALAPPDATA", ""), "Programs", "Webots",
                                                    "msys64", "mingw64", "bin", "webots.exe"))
-CYCLES = 4                  # gait cycles per walk, the length every reference result uses
-# How the GA's gaits must be played (data/ga_gaits/cycle.json, written with the gaits); the network's gaits copy
-# the GA's, so they are played the same way:
-#   period_s  seconds per 300-frame cycle: a gait is only the same gait at the pace it was made for
-#   start     "pose": begin in the gait's first pose at the body height it implies (gaits whose foot lift was
-#             planned for that height); "stand": stand up, then move into the first pose
+CYCLES = 4                  # how many gait cycles each walk lasts
+# how the GA's gaits are played (from data/ga_gaits/cycle.json). The network's gaits are played the same way.
+#   period_s = seconds per 300-frame cycle
+#   start = "pose" to start in the first pose, or "stand" to stand up first
 _CYCLE = os.path.join(ROOT, "data", "ga_gaits", "cycle.json")
 _GA = json.load(open(_CYCLE)) if os.path.exists(_CYCLE) else {}
 GA_PERIOD_S = _GA.get("period_s", 2.0)
 GA_START = _GA.get("start", "stand")
-PARALLEL = 6                # Webots instances at once
-TIMEOUT_S = 900             # one 4-cycle walk takes well under a minute; this only catches a hung Webots
-# Each Webots instance needs its own port for its controller. Left to choose, instances started at the same
-# time all fell back to the same port (1238) and a controller connected to the wrong one and crashed; so
-# every walk takes a free port from this pool (12 > PARALLEL) and returns it when done.
+PARALLEL = 6                # how many Webots run at the same time
+TIMEOUT_S = 900             # in case Webots hangs
+# every Webots needs its own port, otherwise two of them can end up on the same one and crash,
+# so each walk takes a port from this list and gives it back after
 _PORTS = queue.Queue()
 for _p in range(1240, 1252):
     _PORTS.put(_p)
 
 
 def save_gait(name, angles):
-    """Write angles (300, 24) to outputs/<name>/best_gait.csv, the format the GA writes and both Webots
-    controllers read (header of motor names, then one row per frame) -> the folder."""
+    """Save 300 x 24 angles to outputs/<name>/best_gait.csv (motor names as the header). Returns the folder."""
     folder = os.path.join(ROOT, "outputs", name)
     os.makedirs(folder, exist_ok=True)
     np.savetxt(os.path.join(folder, "best_gait.csv"), angles, delimiter=",", fmt="%.6f",
@@ -55,17 +49,16 @@ def save_gait(name, angles):
 
 
 def walk(run_dir, cycles=CYCLES, period=None, start=None):
-    """Walk <run_dir>/best_gait.csv in Webots (headless) for `cycles` cycles of `period` seconds, starting the way
-    `start` says (defaults: how the GA gaits are played) -> {"forward", "slide", "pitch", "fell", "heading_deg", ...}.
-    Raises RuntimeError naming the gait if Webots hangs or prints no usable measurement."""
+    """Walk the gait in run_dir in Webots for some cycles and return what was measured
+    (forward distance, sliding, pitch, fell, heading...)."""
     period, start = period or GA_PERIOD_S, start or GA_START
-    run = os.path.abspath(run_dir).replace("\\", "/")          # forward slashes: the path goes into a .wbt string
+    run = os.path.abspath(run_dir).replace("\\", "/")          # forward slashes for the .wbt file
     with open(os.path.join(WORLDS, "spider.wbt")) as f:
         world = f.read()
     world = re.sub(r'^  controller ".*"$', '  controller "gait_measure"', world, flags=re.M)
     world = re.sub(r"^  controllerArgs .*$",
                    f'  controllerArgs ["{run}" "cycles={cycles}" "period={period}" "start={start}"]', world, flags=re.M)
-    path = os.path.join(WORLDS, f"_walk_{os.path.basename(run)}.wbt")      # temp world next to the protos
+    path = os.path.join(WORLDS, f"_walk_{os.path.basename(run)}.wbt")      # temporary world file
     with open(path, "w") as f:
         f.write(world)
     port = _PORTS.get()
@@ -79,12 +72,12 @@ def walk(run_dir, cycles=CYCLES, period=None, start=None):
         _PORTS.put(port)
         try:
             os.remove(path)
-        except OSError:                                         # Webots may still hold it; never hide the real error
+        except OSError:                                         # Webots might still have it open
             pass
     line = next((l for l in out.splitlines() if f"measure {run}:" in l), None)
     if line is None:
         raise RuntimeError(f"{run}: no measure line from Webots:\n{out[-2000:]}")
-    # values are printed as +1.234; nan/inf (physics blew up) are read too, then rejected below
+    # read the numbers from the line (nan or inf means the physics went wrong)
     m = {k: float(v) for k, v in re.findall(r"(\w+) ([+-](?:[\d.]+|nan|inf))", line.split(":", 2)[-1])}
     if not np.isfinite(m.get("forward", np.nan)):
         raise RuntimeError(f"{run}: unusable measurement: {line}")
@@ -94,8 +87,7 @@ def walk(run_dir, cycles=CYCLES, period=None, start=None):
 
 
 def walk_all(folders, period=None, start=None):
-    """Walk every folder, PARALLEL at a time -> {folder: measurements, or None if that walk failed}.
-    A failed walk is printed and skipped, so one bad gait does not throw away all the other results."""
+    """Walk all the folders, a few at a time. If one walk fails it is printed and gives None."""
     def safe(folder):
         try:
             return walk(folder, period=period, start=start)

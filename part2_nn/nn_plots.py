@@ -1,15 +1,13 @@
-"""Figures for option A (speed network). Run after train_speed:
+"""Makes the graphs for the speed network. Run it after train_speed.
 
-    cd spider_rebuild
-    python -m part2_nn.nn_plots          # -> outputs/nn_speed/*.png
+Run from the repo folder:  python -m part2_nn.nn_plots      (saves to outputs/nn_speed/)
 
-    loss_curves.png        training loss of the final model + validation loss of its 3 folds
-    lr_sweep.png           leave-one-speed-out error vs learning rate, Adam and SGD + momentum
-    experiments.png        error of every configuration: choosing score and held-out test speed
-    predicted_vs_target.png  joint angles over the cycle on the held-out speed: GA target, network,
-                           and the no-learning baseline (blend of the neighbouring gaits)
-    poses.png              3D poses at 4 points of the cycle: GA target vs network
-    joint_speeds.txt       peak joint speed (rad/s) of every GA gait and of the network's gait at the same speed
+    loss_curves.png          training loss of the final model and validation loss of the 3 folds
+    lr_sweep.png             error against learning rate for Adam and SGD
+    experiments.png          error of every configuration we tried
+    predicted_vs_target.png  joint angles on the test speed: GA, network and the blend baseline
+    poses.png                3D poses at 4 points in the cycle: GA vs network
+    joint_speeds.txt         fastest joint speed of each GA gait and of the network's gait
 """
 import json
 import os
@@ -27,7 +25,7 @@ from part2_nn.webots import GA_PERIOD_S
 
 
 def _save(fig, name):
-    """Write a figure to outputs/nn_speed/<name>, close it -> its path."""
+    """Save a figure in outputs/nn_speed/ and close it."""
     path = os.path.join(OUT, name)
     fig.savefig(path, dpi=120, bbox_inches="tight")
     plt.close(fig)
@@ -35,7 +33,7 @@ def _save(fig, name):
 
 
 def loss_curves(res):
-    """Training progress: the final model's training loss and each fold's validation loss on its hidden speed."""
+    """Training loss of the final model and the validation loss of each fold."""
     fig, ax = plt.subplots(figsize=(8, 4.5))
     final = res["final"]
     ax.semilogy(final["train"], lw=2,
@@ -50,7 +48,7 @@ def loss_curves(res):
 
 
 def lr_sweep(res):
-    """Leave-one-speed-out error against learning rate, for Adam and SGD with momentum, with the blend baseline."""
+    """Validation error against learning rate for Adam and SGD."""
     fig, ax = plt.subplots(figsize=(7, 4))
     for name, style in (("learning rate (Adam)", "o-"), ("learning rate (SGD + momentum 0.9)", "s--")):
         runs = res["experiments"][name]
@@ -63,7 +61,7 @@ def lr_sweep(res):
 
 
 def experiments(res):
-    """Every experiment's leave-one-speed-out error (which chose the settings) next to its test error (reported)."""
+    """Bar chart of every experiment: validation error (used to choose) and test error."""
     names = list(res["experiments"])
     fig, axes = plt.subplots(len(names), 1, figsize=(8, 2.3 * len(names)))
     for ax, name in zip(axes, names):
@@ -80,7 +78,7 @@ def experiments(res):
 
 
 def predicted_vs_target():
-    """The held-out GA gait against the network's gait for the same speed, and the blend baseline, for 6 joints."""
+    """Compare the GA gait, the network and the blend baseline on the test speed for 6 joints."""
     target = load_frames(HELD_OUT)
     pred = gait_for_speed(RUNS[HELD_OUT])
     baseline = blend(HELD_OUT)
@@ -103,7 +101,7 @@ def predicted_vs_target():
 
 
 def poses():
-    """3D spider poses at 4 points of the cycle: the held-out GA gait (top) and the network's (bottom)."""
+    """3D poses of the GA gait (top) and the network (bottom) at 4 frames."""
     target, pred = load_frames(HELD_OUT), gait_for_speed(RUNS[HELD_OUT])
     fig = plt.figure(figsize=(16, 8))
     for i, k in enumerate((0, 75, 150, 225)):
@@ -114,8 +112,7 @@ def poses():
 
 
 def joint_speeds():
-    """Peak joint speed of each GA gait and of the network's gait for the same speed, played at the GA's
-    4.8 s per cycle (largest change between neighbouring frames, the loop seam included) -> joint_speeds.txt."""
+    """Fastest joint speed of each GA gait and of the network's gait at the same speed (at 4.8 s per cycle)."""
     def peak(frames):
         return np.abs(np.roll(frames, -1, axis=0) - frames).max() * len(frames) / GA_PERIOD_S
     lines = ["peak joint speed (rad/s) at the GA's pace; the motors allow 2.0, our cap is 1.9",

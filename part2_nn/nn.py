@@ -1,19 +1,20 @@
-"""A small fully connected neural network written from scratch in numpy (Part 2).
+"""Our neural network, written from scratch with numpy (no ML libraries).
 
-No ML library is used: forward pass, backpropagation, loss, optimisers, mini-batch training with
-early stopping, saving/loading and a numerical gradient check are all here, so every step of
-learning can be explained and checked. PyTorch appears only in compare_pytorch.py.
+It has the forward pass, backpropagation, MSE loss, SGD and Adam, mini-batch training with early
+stopping, saving/loading and a gradient check. PyTorch is only used in compare_pytorch.py.
 
-    model = MLP([3, 128, 128, 24], hidden="tanh", output="tanh")   # the speed network (train_speed.py picks the sizes)
+Example:
+    model = MLP([3, 128, 128, 24], hidden="tanh", output="tanh")
     hist = train(model, X, Y, Xval, Yval, Adam(1e-3), epochs=500, batch_size=512, patience=40)
     save(model, "model.npz"); model, extra = load("model.npz")
 
-Shapes: X (n_samples, n_in), Y (n_samples, n_out). Self-check: python -m part2_nn.nn
+X has shape (samples, inputs) and Y has shape (samples, outputs).
+Self-check: python -m part2_nn.nn
 """
 import numpy as np
 
-# Each activation is (f(x), f'(x) written in terms of the output y = f(x)); expressing the
-# derivative through the stored output saves keeping the pre-activations.
+# each activation: (the function, its derivative written using the output y)
+# using the output means we don't have to store the values before the activation
 ACTIVATIONS = {
     "tanh": (np.tanh, lambda y: 1.0 - y ** 2),
     "relu": (lambda x: np.maximum(x, 0.0), lambda y: (y > 0).astype(float)),
@@ -23,9 +24,8 @@ ACTIVATIONS = {
 
 
 class MLP:
-    """Multi-layer perceptron: sizes [n_in, h1, ..., n_out]; `hidden` activation on every hidden
-    layer, `output` on the last. Weights: He initialisation for ReLU (variance 2/n_in), Xavier for
-    the others (variance 2/(n_in+n_out)), so activations neither vanish nor blow up at the start."""
+    """Fully connected network. sizes = [inputs, hidden1, ..., outputs].
+    Weights start with Xavier initialisation (He for ReLU) so the signals don't vanish or explode."""
 
     def __init__(self, sizes, hidden="tanh", output="tanh", seed=0):
         if hidden not in ACTIVATIONS or output not in ACTIVATIONS:
@@ -40,12 +40,12 @@ class MLP:
         self.grads = [np.zeros_like(p) for p in self.params]
 
     def _acts(self):
-        """Activation name of each layer: `hidden` for every hidden layer, `output` for the last."""
+        """Activation of each layer (the last layer uses the output activation)."""
         n = len(self.sizes) - 1
         return [self.output if i == n - 1 else self.hidden for i in range(n)]
 
     def forward(self, X):
-        """X (n, n_in) -> output (n, n_out). Keeps every layer's output for backward()."""
+        """Forward pass. Saves each layer's output because backward() needs them."""
         self.outs = [np.asarray(X, dtype=float)]
         for i, act in enumerate(self._acts()):
             W, b = self.params[2 * i], self.params[2 * i + 1]
@@ -53,40 +53,35 @@ class MLP:
         return self.outs[-1]
 
     def backward(self, dY):
-        """dY = dLoss/dOutput (n, n_out) -> fills self.grads (same order as self.params).
-        Chain rule, layer by layer from the output: delta = dL/d(pre-activation) of that layer."""
+        """Backpropagation. dY is dLoss/dOutput. Fills self.grads in the same order as self.params."""
         delta = None
         for i in reversed(range(len(self.sizes) - 1)):
             act = self._acts()[i]
-            y, a_prev = self.outs[i + 1], self.outs[i]       # this layer's output and its input
-            # dL/d(this layer's output): given for the last layer; for earlier layers it is the next
-            # layer's delta sent back through that layer's weights (delta_next . W_next^T)
+            y, a_prev = self.outs[i + 1], self.outs[i]       # output and input of this layer
+            # gradient coming into this layer: dY for the last layer, otherwise the next layer's delta times its weights
             d_out = dY if delta is None else delta @ self.params[2 * (i + 1)].T
-            # through the activation: dL/d(pre-activation) = dL/d(output) * f'(pre-activation)
+            # chain rule through the activation
             delta = d_out * ACTIVATIONS[act][1](y)
-            self.grads[2 * i] = a_prev.T @ delta              # dL/dW = input^T . delta (summed over the batch)
-            self.grads[2 * i + 1] = delta.sum(axis=0)        # dL/db = sum of delta over the batch
+            self.grads[2 * i] = a_prev.T @ delta              # dL/dW
+            self.grads[2 * i + 1] = delta.sum(axis=0)        # dL/db
         return self.grads
 
 
 def mse(pred, target):
-    """Mean squared error over every output of every sample -> (loss, dLoss/dpred).
-    Why MSE: the targets are continuous angles, and squaring punishes large joint errors most, which
-    are the ones that move a foot furthest. L = (1/N) sum (pred - target)^2 over all N = n x n_out
-    numbers, so dL/dpred = 2 (pred - target) / N."""
+    """Mean squared error and its gradient. We use MSE because the outputs are angles (regression)
+    and it punishes big errors more. L = mean((pred - target)^2) so dL/dpred = 2(pred - target)/N."""
     diff = pred - target
     return float(np.mean(diff ** 2)), 2.0 * diff / diff.size
 
 
 class SGD:
-    """Stochastic gradient descent with momentum: v = m v - lr g; p += v. Momentum averages the
-    noisy mini-batch gradients and speeds up travel along shallow, consistent directions."""
+    """Stochastic gradient descent with momentum: v = m*v - lr*g, then p = p + v."""
 
     def __init__(self, lr=0.01, momentum=0.9):
         self.lr, self.momentum, self.v = lr, momentum, None
 
     def step(self, params, grads):
-        """One update of every parameter in place: v = momentum * v - lr * g, then p += v."""
+        """Update every parameter once."""
         if self.v is None:
             self.v = [np.zeros_like(p) for p in params]
         for p, g, v in zip(params, grads, self.v):
@@ -96,8 +91,8 @@ class SGD:
 
 
 class Adam:
-    """Adam (Kingma & Ba 2015): per-weight step sizes from running means of the gradient (m) and
-    its square (v), bias-corrected for the zero start. Less sensitive to the learning rate than SGD."""
+    """Adam optimiser (Kingma and Ba, 2015). Keeps a running average of the gradient (m) and of the
+    gradient squared (v), so each weight gets its own step size."""
 
     def __init__(self, lr=1e-3, beta1=0.9, beta2=0.999, eps=1e-8):
         self.lr, self.b1, self.b2, self.eps = lr, beta1, beta2, eps
@@ -105,53 +100,49 @@ class Adam:
         self.t = 0
 
     def step(self, params, grads):
-        """One update of every parameter in place (t counts updates, for the bias correction)."""
+        """Update every parameter once (t counts the steps)."""
         if self.m is None:
             self.m = [np.zeros_like(p) for p in params]
             self.v = [np.zeros_like(p) for p in params]
         self.t += 1
         for p, g, m, v in zip(params, grads, self.m, self.v):
             m *= self.b1
-            m += (1 - self.b1) * g                           # m = b1 m + (1 - b1) g: smoothed gradient
+            m += (1 - self.b1) * g                           # average gradient
             v *= self.b2
-            v += (1 - self.b2) * g * g                       # v = b2 v + (1 - b2) g^2: smoothed size of g
-            # m and v start at 0, so early on they are too small; dividing by (1 - b^t) corrects that
+            v += (1 - self.b2) * g * g                       # average squared gradient
+            # m and v start at 0 so we correct them at the start
             m_hat, v_hat = m / (1 - self.b1 ** self.t), v / (1 - self.b2 ** self.t)
-            # step ~ lr in every weight whatever its gradient's scale: suits outputs with very different gradients
             p -= self.lr * m_hat / (np.sqrt(v_hat) + self.eps)
 
 
 def train(model, X, Y, Xval, Yval, optimizer, epochs=1000, batch_size=64, patience=100, seed=0, log_every=0,
           l2=0.0, restore_best=True):
-    """Mini-batch training with shuffling and early stopping on the validation loss.
-    l2 > 0 adds weight decay: loss + l2/2 * sum(W^2) over the weight matrices (not biases), i.e.
-    gradient + l2 * W, which keeps weights small and the learned function smooth.
-    Returns {"train": [...], "val": [...], "best_epoch": k}. restore_best=True (early stopping): the model
-    ends with the weights of the best validation epoch, so a model that later overfits is not kept.
-    restore_best=False: it keeps the weights of the last epoch (a fixed number of epochs, e.g. the final
-    model, or a like-for-like comparison with PyTorch)."""
+    """Train with mini-batches and early stopping on the validation loss.
+    l2 > 0 adds weight decay (only on the weights, not the biases).
+    If restore_best is True the model keeps the weights from the best validation epoch,
+    otherwise it keeps the last epoch. Returns the train and validation loss per epoch."""
     rng = np.random.default_rng(seed)
     hist = {"train": [], "val": [], "best_epoch": 0}
     best, best_params, wait = np.inf, [p.copy() for p in model.params], 0
     for epoch in range(epochs):
-        order = rng.permutation(len(X))                   # new batches every epoch, so no fixed batch order is learned
-        for start in range(0, len(X), batch_size):        # mini-batches: many cheap, noisy updates per epoch
+        order = rng.permutation(len(X))                   # shuffle every epoch
+        for start in range(0, len(X), batch_size):
             idx = order[start:start + batch_size]
-            _, d = mse(model.forward(X[idx]), Y[idx])     # forward pass and dLoss/dOutput
+            _, d = mse(model.forward(X[idx]), Y[idx])     # forward pass
             grads = model.backward(d)                     # backpropagation
-            if l2:                                        # weight decay on the weight matrices only (even indices)
+            if l2:                                        # weight decay (weights are at even indices)
                 grads = [g + l2 * p if i % 2 == 0 else g for i, (g, p) in enumerate(zip(grads, model.params))]
             optimizer.step(model.params, grads)
-        # loss on the whole training and validation sets after each epoch: the loss curves
+        # record the losses for the loss curves
         hist["train"].append(mse(model.forward(X), Y)[0])
         hist["val"].append(mse(model.forward(Xval), Yval)[0])
         if log_every and epoch % log_every == 0:
             print(f"epoch {epoch:5d}  train {hist['train'][-1]:.6f}  val {hist['val'][-1]:.6f}", flush=True)
-        if hist["val"][-1] < best:                        # early stopping: remember the best validation epoch
+        if hist["val"][-1] < best:                        # new best validation loss
             best, best_params, wait, hist["best_epoch"] = hist["val"][-1], [p.copy() for p in model.params], 0, epoch
         else:
             wait += 1
-            if wait >= patience:                          # no improvement for `patience` epochs: stop
+            if wait >= patience:                          # early stopping
                 break
     if restore_best:
         for p, q in zip(model.params, best_params):
@@ -160,14 +151,14 @@ def train(model, X, Y, Xval, Yval, optimizer, epochs=1000, batch_size=64, patien
 
 
 def save(model, path, **extra):
-    """Weights + architecture (+ any extra arrays, e.g. normalisation constants) in one .npz."""
+    """Save the weights, the layer sizes and any extra values to a .npz file."""
     arrays = {f"p{i}": p for i, p in enumerate(model.params)}
     np.savez(path, sizes=np.array(model.sizes), hidden=model.hidden, output=model.output, **arrays,
              **{f"extra_{k}": np.asarray(v) for k, v in extra.items()})
 
 
 def load(path):
-    """-> (model, extra dict) as saved by save()."""
+    """Load a model saved with save(). Returns (model, extra)."""
     with np.load(path) as f:
         model = MLP(f["sizes"].tolist(), str(f["hidden"]), str(f["output"]))
         for i in range(len(model.params)):
@@ -177,8 +168,8 @@ def load(path):
 
 
 def gradient_check(model, X, Y, eps=1e-6):
-    """Largest relative difference between backprop gradients and central finite differences
-    (dL/dp ~ (L(p+eps) - L(p-eps)) / 2 eps) over every weight. Below 1e-5 (the self-check's threshold) means backprop is right."""
+    """Compare the backprop gradients with numerical ones, (L(p+eps) - L(p-eps)) / 2eps.
+    Returns the biggest relative difference. Under 1e-5 means backprop is correct."""
     _, d = mse(model.forward(X), Y)
     analytic = [g.copy() for g in model.backward(d)]
     worst = 0.0
@@ -201,6 +192,7 @@ if __name__ == "__main__":
     import os
     import tempfile
 
+    # test 1: gradient check for every activation
     rng = np.random.default_rng(0)
     X, Y = rng.normal(size=(8, 3)), rng.uniform(-0.9, 0.9, size=(8, 2))
     for hidden in ("tanh", "relu", "sigmoid"):
@@ -209,7 +201,7 @@ if __name__ == "__main__":
             assert err < 1e-5, (hidden, output, err)
     print("gradient check passed for tanh/relu/sigmoid hidden x tanh/linear output")
 
-    # both optimisers must learn a smooth nonlinear mapping (a toy target, quick to fit)
+    # test 2: both optimisers can learn a simple curve
     t = rng.uniform(0, 2 * np.pi, 400)
     Xs, Ys = np.column_stack([np.sin(t), np.cos(t)]), 0.8 * np.column_stack([np.sin(2 * t), np.cos(3 * t)])
     for opt in (SGD(0.05, 0.9), Adam(0.01)):
@@ -218,14 +210,16 @@ if __name__ == "__main__":
         assert h["val"][h["best_epoch"]] < 0.01 * h["val"][0], (type(opt).__name__, h["val"][0], min(h["val"]))
         print(f"{type(opt).__name__:4s} converged: val loss {h['val'][0]:.4f} -> {min(h['val']):.6f}")
 
+    # test 3: weight decay should make the weights smaller
     norms = []
-    for l2 in (0.0, 1e-2):                                  # weight decay must shrink the weights
+    for l2 in (0.0, 1e-2):
         m_l2 = MLP([2, 32, 32, 2], "tanh", "tanh", seed=0)
         train(m_l2, Xs[:300], Ys[:300], Xs[300:], Ys[300:], Adam(0.01), epochs=100, patience=100, l2=l2)
         norms.append(sum(float((w ** 2).sum()) for w in m_l2.params[0::2]))
     assert norms[1] < norms[0], norms
     print(f"weight decay shrinks the weights: sum W^2 {norms[0]:.1f} -> {norms[1]:.1f}")
 
+    # test 4: save and load give the same model
     path = os.path.join(tempfile.mkdtemp(), "m.npz")
     save(m, path, mean=np.arange(3.0))
     m2, extra = load(path)

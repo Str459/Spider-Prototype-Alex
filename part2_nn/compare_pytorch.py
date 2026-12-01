@@ -1,16 +1,12 @@
-"""Compare the from-scratch numpy network with the same network in PyTorch (marking category 8).
+"""Compares our numpy network with the same network built in PyTorch.
 
-    cd spider_rebuild
-    python -m part2_nn.compare_pytorch        # after train_speed; needs torch
+Run from the repo folder (after train_speed, needs torch):  python -m part2_nn.compare_pytorch
 
-The PyTorch model is built to be identical: same layer sizes and activations, the SAME initial
-weights (copied from the numpy model), float64, the same optimiser and learning rate, and the same
-mini-batches in the same order (same shuffling seed). Torch's SGD momentum (v = m v + g; p -= lr v)
-is the same update as ours (v = m v - lr g; p += v) for a constant learning rate.
-1. Gradients: our hand-written backprop vs torch autograd on one batch (should agree to ~1e-12).
-2. Training: both trained for the final model's epoch count; loss curves, held-out test error,
-   and wall time compared.
-Outputs: outputs/nn_speed/pytorch_comparison.png and pytorch_comparison.txt.
+To make it a fair comparison the PyTorch model has the same layers, the same starting weights
+(copied from ours), float64, the same optimiser and learning rate, and the same mini-batches.
+1. Gradients: our backprop vs PyTorch autograd on one batch (should be almost exactly equal).
+2. Training: both trained for the same number of epochs, then we compare the loss, test error and time.
+Saves outputs/nn_speed/pytorch_comparison.png and pytorch_comparison.txt.
 """
 import json
 import os
@@ -30,27 +26,27 @@ ACT = {"tanh": torch.nn.Tanh, "relu": torch.nn.ReLU, "sigmoid": torch.nn.Sigmoid
 
 
 def torch_copy(model):
-    """A torch.nn.Sequential with the same layers, activations and weights (float64) as a numpy MLP."""
+    """Build a PyTorch network with the same layers and weights as our model."""
     layers = []
     for i, act in enumerate(model._acts()):
         W, b = model.params[2 * i], model.params[2 * i + 1]
         lin = torch.nn.Linear(W.shape[0], W.shape[1]).double()
         with torch.no_grad():
-            lin.weight.copy_(torch.from_numpy(W.T.copy()))      # torch stores (out, in), we store (in, out)
+            lin.weight.copy_(torch.from_numpy(W.T.copy()))      # PyTorch stores the weights transposed
             lin.bias.copy_(torch.from_numpy(b.copy()))
         layers += [lin, ACT[act]()]
     return torch.nn.Sequential(*layers)
 
 
 def torch_optimizer(cfg, params):
-    """torch's Adam or SGD with exactly our settings (betas, eps, momentum)."""
+    """PyTorch's Adam or SGD with the same settings as ours."""
     if cfg["opt"] == "adam":
         return torch.optim.Adam(params, lr=cfg["lr"], betas=(0.9, 0.999), eps=1e-8)
     return torch.optim.SGD(params, lr=cfg["lr"], momentum=0.9)
 
 
 def gradient_agreement(cfg, d):
-    """Largest |our backprop gradient - torch autograd gradient| over every weight, one batch, identical weights."""
+    """Biggest difference between our gradients and PyTorch's on one batch."""
     ours, _ = make_model(cfg)
     net = torch_copy(ours)
     X, Y = d["X_train"][:64], d["Y_train"][:64]
@@ -66,9 +62,9 @@ def gradient_agreement(cfg, d):
 
 
 def train_torch(cfg, d, epochs, net):
-    """The same training loop as nn.train (same batches, same weight decay), in torch -> training loss per epoch."""
+    """Same training loop as nn.train but in PyTorch. Returns the training loss per epoch."""
     opt = torch_optimizer(cfg, net.parameters())
-    rng = np.random.default_rng(cfg["seed"])                    # same batches as nn.train
+    rng = np.random.default_rng(cfg["seed"])                    # same shuffling as nn.train
     X, Y = torch.from_numpy(d["X_train"]), torch.from_numpy(d["Y_train"])
     losses = []
     for _ in range(epochs):
@@ -77,7 +73,7 @@ def train_torch(cfg, d, epochs, net):
             idx = torch.from_numpy(order[start:start + cfg["batch"]])
             opt.zero_grad()
             loss = torch.nn.functional.mse_loss(net(X[idx]), Y[idx])
-            if cfg["l2"]:                                           # same weight decay as nn.train
+            if cfg["l2"]:                                           # weight decay
                 loss = loss + cfg["l2"] / 2 * sum((m.weight ** 2).sum() for m in net if isinstance(m, torch.nn.Linear))
             loss.backward()
             opt.step()
@@ -87,19 +83,19 @@ def train_torch(cfg, d, epochs, net):
 
 
 def main():
-    """Gradient agreement, then both networks trained from the same weights; writes the comparison files."""
+    """Check the gradients, train both networks and save the comparison."""
     with open(os.path.join(OUT, "experiments.json")) as f:
         final = json.load(f)["final"]
     cfg, epochs = final["config"], final["epochs"]
-    torch.set_num_threads(1)                                    # fair against single-threaded numpy
-    d = build(val_frac=0)                                       # the same data the final model trains on
+    torch.set_num_threads(1)                                    # one thread, like numpy
+    d = build(val_frac=0)                                       # same data as the final model
 
     grad_diff = gradient_agreement(cfg, d)
 
     ours, opt = make_model(cfg)
     net = torch_copy(ours)                                      # same starting weights
     t0 = time.perf_counter()
-    # restore_best=False: both keep their last-epoch weights, so the two final models are comparable
+    # both keep the weights from the last epoch so they can be compared
     hist = nn.train(ours, d["X_train"], d["Y_train"], d["X_val"], d["Y_val"], opt, epochs=epochs,
                     batch_size=cfg["batch"], patience=10 ** 9, seed=cfg["seed"], l2=cfg["l2"], restore_best=False)
     t_ours = time.perf_counter() - t0

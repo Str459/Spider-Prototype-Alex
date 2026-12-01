@@ -1,26 +1,17 @@
-"""Step 1 of the data pipeline: check every GA gait and measure its real speed in Webots.
+"""Checks every GA gait file and measures how fast each one really walks in Webots.
 
-    cd spider_rebuild
-    python -m part2_nn.measure_speeds          # -> data/ga_gaits/speeds.json + physics_check.txt
-    python -m part2_nn.measure_speeds --check  # self-check of the file check only (no Webots)
+Run from the repo folder:
+    python -m part2_nn.measure_speeds          # writes data/ga_gaits/speeds.json and physics_check.txt
+    python -m part2_nn.measure_speeds --check  # only tests the file checking (no Webots)
 
-Put the GA's gaits in data/ga_gaits/ as <name>.csv, one gait per file, in the format the GA writes:
-a header row with the 24 Webots motor names, then 300 rows (one cycle; its length and how a walk starts
-are in cycle.json) of 24 motor angles in radians, legs in the brief's order L1 L2 L3 L4 R4 R3 R2 R1,
-each (hip, thigh, knee).
-For option A the gaits should be one family at different speeds (the same GA run at several strides,
-ga-part1-python/sweep_strides.py), at least MIN_GAITS of them: the network interpolates between
-neighbouring speeds, which only means something if neighbouring gaits are similar.
+The gaits go in data/ga_gaits/ as <name>.csv: a header with the 24 motor names, then 300 rows of
+24 angles in radians (legs L1 L2 L3 L4 R4 R3 R2 R1, each hip, thigh, knee). They should be gaits
+from the same GA at different strides (sweep_strides.py), so the network can learn between them.
 
-Each gait is checked (shape, motor names, angles inside the motor limits), then walked 4 cycles in
-Webots with self-collision on; its speed (forward distance / 4, metres per cycle) is what the network
-is given as input: what the gait really does in physics, not what the GA aimed for.
-This walk is also the GA's validation in physics. The GA scores its poses mainly on foot positions (how
-closely the feet follow its planned walking pattern, plus floor penetration and smoothness), never by walking, so this is where each gait is first checked for
-walking: distance, foot sliding, tilt, heading and legs stepping, the same measures the benchmark later
-uses for the network. The table is saved next to the gaits as physics_check.txt.
-Gaits that fell, failed to run or did not move forward are left out of speeds.json (a partial distance
-would pair a normal-looking gait with a wrong speed); they are listed so they can be fixed or removed.
+Each gait is walked 4 cycles in Webots with self-collision on. The speed we give the network is
+the measured distance / 4, because that is what the gait actually does, not what the GA aimed for.
+This is also where we check the GA's gaits really walk (distance, sliding, tilt, heading, legs
+stepping). Gaits that fell or didn't move are left out of speeds.json.
 """
 import glob
 import json
@@ -34,13 +25,13 @@ from part2_nn.kinematics import FRAMES, MOTOR_HI, MOTOR_LO, MOTOR_NAMES
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 GA_DIR = os.path.join(ROOT, "data", "ga_gaits")
 SPEEDS = os.path.join(GA_DIR, "speeds.json")
-MIN_GAITS = 6               # option A: test + 3 validation speeds + the slowest and fastest kept for training
-LIMIT_TOL = 1e-6            # rounding slack on the motor limits (training targets must fit inside them)
+MIN_GAITS = 6               # 1 test + 3 validation speeds + the slowest and fastest for training
+LIMIT_TOL = 1e-6            # small tolerance on the motor limits for rounding
 
 
 def check(path):
-    """-> the gait's (300, 24) angles; raises ValueError with a clear message if the file is not in the GA format."""
-    with open(path, encoding="utf-8-sig") as f:          # -sig: a CSV saved from Excel starts with an invisible BOM
+    """Read a gait file and check it is in the right format. Returns the (300, 24) angles."""
+    with open(path, encoding="utf-8-sig") as f:          # utf-8-sig in case the CSV was saved from Excel
         header = f.readline().strip().split(",")
     if header != MOTOR_NAMES:
         raise ValueError(f"{path}: header must be the 24 motor names in order {MOTOR_NAMES[:3]}... got {header[:3]}...")
@@ -53,8 +44,8 @@ def check(path):
 
 
 def main():
-    """Check every gait file, walk each in Webots, print the table and save the usable ones to speeds.json."""
-    from part2_nn.webots import CYCLES, save_gait, walk_all      # Webots is only needed here
+    """Check all the gaits, walk them in Webots and save the speeds."""
+    from part2_nn.webots import CYCLES, save_gait, walk_all      # only needed here
     files = sorted(glob.glob(os.path.join(GA_DIR, "*.csv")))
     if not files:
         raise SystemExit(f"no gaits in {GA_DIR}")
@@ -79,11 +70,11 @@ def main():
                      f"{8 - m.get('idle_legs', 0):11.0f}/8{flag}")
     print("\n".join(table))
     v = np.sort(list(speeds.values()))
-    if len(v) < 4:          # fewer than option A can train on at all: likely a Webots problem, so keep the old file
+    if len(v) < 4:          # probably a Webots problem, so don't overwrite the old file
         raise SystemExit(f"only {len(v)} gaits measured successfully: {SPEEDS} NOT written (the old one is kept). "
                          "Check the 'walk failed' messages above, or the gaits that fell.")
     if len(v) < MIN_GAITS:
-        print(f"warning: only {len(v)} usable gaits; option A needs at least {MIN_GAITS}")
+        print(f"warning: only {len(v)} usable gaits; the network needs at least {MIN_GAITS}")
     if (np.diff(v) < 0.01).any():
         print("warning: two gaits within 0.01 m/cycle of each other: the network gets near-identical inputs "
               "with different targets; keep one of them")
@@ -95,7 +86,7 @@ def main():
 
 
 def _self_check():
-    """check() accepts a good file (also with a BOM) and rejects degrees, a wrong shape and a wrong header."""
+    """Test check(): good files are accepted, files in degrees / too short / wrong header are rejected."""
     import tempfile
     d = tempfile.mkdtemp()
     good = np.zeros((FRAMES, 24))
