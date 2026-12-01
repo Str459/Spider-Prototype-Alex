@@ -20,7 +20,7 @@ part2_nn/speed_data.py  the dataset: GA gaits -> (phase, speed) -> 24 angles; te
 part2_nn/train_speed.py experiments (leave-one-speed-out) + final model -> part2_nn/models/speed_model.npz
 part2_nn/predict.py     the network as the controller: speed -> a whole gait (best_gait.csv)
 part2_nn/benchmark.py   network gaits vs the GA's gaits: foot distance (cm), then walked in Webots; plus speeds the GA has no gait for
-part2_nn/nn_plots.py    figures: loss curves, learning-rate sweep, experiments, predicted vs target, poses
+part2_nn/nn_plots.py    figures: loss curves, learning-rate sweep, experiments, predicted vs target, poses; joint_speeds.txt
 part2_nn/compare_pytorch.py  the same network in PyTorch with the same weights and batches
 part2_nn/kinematics.py  the Webots robot: motor names and limits, forward kinematics, pose plot
 part2_nn/webots.py      save a gait; walk gaits headless in Webots and read back distance, sliding, tilt, heading
@@ -58,7 +58,7 @@ To watch a gait, open `webots/worlds/spider.wbt` in Webots. Its robot runs `gait
 
 The sweep makes 10 strides, from 0.24 to 0.60, and all 10 pass the main run's checks. Strides 0.52 and 0.56 were left out: they walk within 0.01 m per cycle of a neighbour (0.48 and 0.60), so they would give the network near-identical speeds with different targets. The 8 kept gaits walk from 0.151 to 0.336 m per cycle.
 
-The final network (3 -> 128 -> 128 -> 24, tanh, Adam at 0.001) gets 0.22° RMSE on the test speed it never saw. A straight-line blend of the two neighbouring GA gaits gets 0.18° (`outputs/nn_speed/summary.txt`): these gaits change almost linearly with stride, so a blend is hard to beat on angles. What the network adds is one controller for any phase and speed, including speeds the GA has no gait for. Its feet are 0.36 cm from the GA's on average, it walks 98% of the GA's distance in Webots (95% at the test speed), and between the GA's speeds it walks within -5% to +2% of the speed asked for (`benchmark`). Its joints also move more smoothly: peak joint speed 0.30-0.39 rad/s against the GA gaits' 1.28-1.59 rad/s, and its feet slide less.
+The final network (3 -> 128 -> 128 -> 24, tanh, Adam at 0.001) gets 0.22° RMSE on the test speed it never saw. A straight-line blend of the two neighbouring GA gaits gets 0.18° (`outputs/nn_speed/summary.txt`): these gaits change almost linearly with stride, so a blend is hard to beat on angles. What the network adds is one controller for any phase and speed, including speeds the GA has no gait for. Its feet are 0.36 cm from the GA's on average, it walks 98% of the GA's distance in Webots (95% at the test speed), and between the GA's speeds it walks within -5% to +2% of the speed asked for (`benchmark`). Its joints also move more smoothly: peak joint speed 0.30-0.39 rad/s against the GA gaits' 1.28-1.59 rad/s (`outputs/nn_speed/joint_speeds.txt`), and its feet slide less.
 
 To retrain on a new set of gaits:
 1. Put the gaits in `data/ga_gaits/`, one `<name>.csv` per gait. Each file has a header row of the 24 motor names, then 300 rows of motor angles in radians, legs in the order L1 L2 L3 L4 R4 R3 R2 R1, each (hip, thigh, knee). Add a `cycle.json` if they are played differently from 2 s per cycle with a standing start. You need at least 6 gaits from one family at different speeds.

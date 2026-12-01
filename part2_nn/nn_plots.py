@@ -9,6 +9,7 @@
     predicted_vs_target.png  joint angles over the cycle on the held-out speed: GA target, network,
                            and the no-learning baseline (blend of the neighbouring gaits)
     poses.png              3D poses at 4 points of the cycle: GA target vs network
+    joint_speeds.txt       peak joint speed (rad/s) of every GA gait and of the network's gait at the same speed
 """
 import json
 import os
@@ -22,6 +23,7 @@ from part2_nn.kinematics import MOTOR_NAMES, plot_pose
 from part2_nn.predict import gait_for_speed
 from part2_nn.speed_data import HELD_OUT, RUNS, blend, load_frames
 from part2_nn.train_speed import OUT
+from part2_nn.webots import GA_PERIOD_S
 
 
 def _save(fig, name):
@@ -111,8 +113,23 @@ def poses():
     return _save(fig, "poses.png")
 
 
+def joint_speeds():
+    """Peak joint speed of each GA gait and of the network's gait for the same speed, played at the GA's
+    4.8 s per cycle (largest change between neighbouring frames, the loop seam included) -> joint_speeds.txt."""
+    def peak(frames):
+        return np.abs(np.roll(frames, -1, axis=0) - frames).max() * len(frames) / GA_PERIOD_S
+    lines = ["peak joint speed (rad/s) at the GA's pace; the motors allow 2.0, our cap is 1.9",
+             f"{'GA gait':14s} {'m/cycle':>8s} {'GA':>6s} {'network':>8s}"]
+    for run in sorted(RUNS, key=RUNS.get):
+        lines.append(f"{run:14s} {RUNS[run]:8.3f} {peak(load_frames(run)):6.2f} {peak(gait_for_speed(RUNS[run])):8.2f}")
+    path = os.path.join(OUT, "joint_speeds.txt")
+    with open(path, "w") as fh:
+        fh.write("\n".join(lines) + "\n")
+    return path
+
+
 if __name__ == "__main__":
     with open(os.path.join(OUT, "experiments.json")) as f:
         res = json.load(f)
-    for p in (loss_curves(res), lr_sweep(res), experiments(res), predicted_vs_target(), poses()):
+    for p in (loss_curves(res), lr_sweep(res), experiments(res), predicted_vs_target(), poses(), joint_speeds()):
         print(p)
