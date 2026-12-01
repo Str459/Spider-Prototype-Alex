@@ -1,0 +1,15 @@
+All 10 sweep strides walked 4 cycles in Webots R2025a (python -m part2_nn.measure_speeds with all 10 in data/ga_gaits/).
+0.52 and 0.56 were then left out of the training set: within 0.01 m/cycle of 0.48 and 0.60.
+
+gait                      m/cycle  forward   slide   tilt  heading  legs stepping
+stride_0.24                 0.151    0.60m   2.72m   0.1d    -0.1d           8/8
+stride_0.28                 0.177    0.71m   3.02m   0.1d    -0.5d           8/8
+stride_0.32                 0.202    0.81m   3.36m   0.1d    -0.1d           8/8
+stride_0.36                 0.222    0.89m   3.78m   0.1d    -0.2d           8/8
+stride_0.40                 0.252    1.01m   4.22m   0.1d    -0.5d           8/8
+stride_0.44                 0.277    1.11m   4.38m   0.1d    -0.1d           8/8
+stride_0.48                 0.310    1.24m   4.76m   0.1d    -0.0d           8/8
+stride_0.52                 0.319    1.27m   4.67m   0.1d    -0.0d           8/8
+stride_0.56                 0.331    1.32m   4.50m   0.1d    +0.2d           8/8
+stride_0.60                 0.336    1.34m   4.73m   0.2d    -0.2d           8/8
+warning: two gaits within 0.01 m/cycle of each other: the network gets near-identical inputs with different targets; keep one of them

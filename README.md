@@ -26,7 +26,9 @@ part2_nn/kinematics.py  the Webots robot: motor names and limits, forward kinema
 part2_nn/webots.py      save a gait; walk gaits headless in Webots and read back distance, sliding, tilt, heading
 webots/                 the Webots world (spider.wbt), the SpiderOctopod proto, and two controllers:
                         gait_measure (walks a gait, prints what happened) and gait_player (plays one to watch)
-outputs/                results and figures (not in git; regenerate with the commands below)
+outputs/nn_speed/       the network's results and figures (summary.txt, benchmark.txt, pytorch_comparison.txt, PNGs)
+ga-part1-python/results/  the GA's results and figures (checks, metrics, operator comparison, fitness and pose
+                        plots, fitness and foot error for all 300 frames in frame_errors.png, all 10 stride gaits and their Webots walk in stride_family/)
 ```
 
 ## How to run
@@ -49,14 +51,14 @@ python -m part2_nn.predict 0.30            # a gait for any speed (m per cycle) 
 python -m part2_nn.compare_pytorch         # the same network in PyTorch
 ```
 
-To watch a gait, open `webots/worlds/spider.wbt` in Webots (run `python -m part2_nn.predict 0.29` first, since `outputs/` is not in git). Its robot runs `gait_player` on `nn_speed_0.290`, a network gait at a speed the GA has no gait for (between its 0.277 and 0.310), played at the GA gaits' 4.8 s per cycle and started in its first pose (`start=pose`). Change `controllerArgs` to another folder in `outputs/`, such as `["ga_stride_0.44" "4.8" "start=pose"]` for the GA's own gait, or to the path of any `best_gait.csv`.
+To watch a gait, open `webots/worlds/spider.wbt` in Webots. Its robot runs `gait_player` on `nn_speed_0.290`, a network gait at a speed the GA has no gait for (between its 0.277 and 0.310), played at the GA gaits' 4.8 s per cycle and started in its first pose (`start=pose`). Change `controllerArgs` to another folder in `outputs/` (after `python -m part2_nn.predict <speed>`), or to the path of any gait file, such as `["../../../data/ga_gaits/stride_0.44.csv" "4.8" "start=pose"]` for the GA's own gait.
 
 ## The GA's gaits
 `data/ga_gaits/` holds the group's Part 1 output: 8 gaits from Kacper's GA, made by running it at several stride lengths (`ga-part1-python/sweep_strides.py`). `data/ga_gaits/cycle.json` says how they are played: 4.8 s per cycle, starting in the first pose. Our earlier GA's gaits are kept in `data/ga_gaits_earlier/` for comparison.
 
 The sweep makes 10 strides, from 0.24 to 0.60, and all 10 pass the main run's checks. Strides 0.52 and 0.56 were left out: they walk within 0.01 m per cycle of a neighbour (0.48 and 0.60), so they would give the network near-identical speeds with different targets. The 8 kept gaits walk from 0.151 to 0.336 m per cycle.
 
-The final network (3 -> 128 -> 128 -> 24, tanh, Adam at 0.001) gets 0.22° RMSE on the test speed it never saw. A straight-line blend of the two neighbouring GA gaits gets 0.18° (`outputs/nn_speed/summary.txt`): these gaits change almost linearly with stride, so a blend is hard to beat on angles. On our earlier, less regular gaits the network beat the blend, 1.64° against 1.90°. What the network adds is one controller for any phase and speed, including speeds the GA has no gait for. Its feet are 0.36 cm from the GA's on average, it walks 98% of the GA's distance in Webots (95% at the test speed), and between the GA's speeds it walks within -5% to +2% of the speed asked for (`benchmark`). Its joints also move more smoothly: peak joint speed 0.30-0.39 rad/s against the GA gaits' 1.28-1.59 rad/s, and its feet slide less.
+The final network (3 -> 128 -> 128 -> 24, tanh, Adam at 0.001) gets 0.22° RMSE on the test speed it never saw. A straight-line blend of the two neighbouring GA gaits gets 0.18° (`outputs/nn_speed/summary.txt`): these gaits change almost linearly with stride, so a blend is hard to beat on angles. What the network adds is one controller for any phase and speed, including speeds the GA has no gait for. Its feet are 0.36 cm from the GA's on average, it walks 98% of the GA's distance in Webots (95% at the test speed), and between the GA's speeds it walks within -5% to +2% of the speed asked for (`benchmark`). Its joints also move more smoothly: peak joint speed 0.30-0.39 rad/s against the GA gaits' 1.28-1.59 rad/s, and its feet slide less.
 
 To retrain on a new set of gaits:
 1. Put the gaits in `data/ga_gaits/`, one `<name>.csv` per gait. Each file has a header row of the 24 motor names, then 300 rows of motor angles in radians, legs in the order L1 L2 L3 L4 R4 R3 R2 R1, each (hip, thigh, knee). Add a `cycle.json` if they are played differently from 2 s per cycle with a standing start. You need at least 6 gaits from one family at different speeds.

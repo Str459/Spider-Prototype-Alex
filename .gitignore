@@ -6,15 +6,16 @@ Info/
 __pycache__/
 *.pyc
 
-# Run outputs and Webots view state
-outputs/
+# Run outputs and Webots view state. Kept in git as evidence: the network's results and figures
+# (outputs/nn_speed/) and the gait spider.wbt plays (outputs/nn_speed_0.290/); the rest are old experiments.
+outputs/*
+!outputs/nn_speed/
+!outputs/nn_speed_0.290/
 *_quick.npz
 *.wbproj
 .*.jpg
 *.mp4
 
-# Kacper GA run outputs (regenerate with run_part1.py / sweep_strides.py)
-ga-part1-python/results/
-ga-part1-python/Webots GA/controllers/ga_playback/gait_webots_rad.csv
-ga-part1-python/Webots GA/controllers/ga_playback/retarget_metrics.json
+# Kacper's GA run outputs (results/ and the playback gait) are kept in git as evidence; only the
+# playback controller's own physics test report is not.
 ga-part1-python/Webots GA/controllers/ga_playback/physics_test.json

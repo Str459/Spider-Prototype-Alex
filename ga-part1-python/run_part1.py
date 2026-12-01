@@ -7,7 +7,7 @@ from pathlib import Path
 import matplotlib.pyplot as plt
 import numpy as np
 
-from ga import FIRST_SETTINGS, FOLLOW_SETTINGS, LEG_ORDER, SEED, evolve_cycle, search_pose
+from ga import FIRST_SETTINGS, FOLLOW_SETTINGS, LEG_ORDER, SEED, evolve_cycle, pose_fitness, search_pose
 from webots_mapping import export_webots_gait
 
 
@@ -211,6 +211,29 @@ def save_plots(history, comparison, angles, stance):
     plt.close(fig)
 
 
+def save_frame_plot(angles, feet, targets, stance, floor):
+    # The fitness plot above covers one search. This one covers the whole gait: for every
+    # frame, the fitness of the pose the GA kept (scored against the previous frame's pose,
+    # as in the search) and how far its feet are from their targets.
+    fitness = np.array([pose_fitness(angles[[frame]], targets[frame], angles[frame - 1],
+                                     foot_positions, floor, 0.003)[0] for frame in range(len(angles))])
+    foot_error = np.linalg.norm(feet - targets, axis=2)
+    fig, (top, bottom) = plt.subplots(2, 1, figsize=(8, 6), sharex=True, layout="constrained")
+    # Every score is close to 1, so plot the gap to a perfect score on a log scale.
+    top.semilogy(1 - fitness)
+    top.set(ylabel="1 - fitness (lower is better)",
+            title="Every frame of the gait: the GA's chosen pose")
+    bottom.plot(foot_error.mean(axis=1), label="Mean over the 8 feet")
+    bottom.plot(foot_error.max(axis=1), label="Worst foot")
+    # Shade the frames where a foot of the first leg group is in the air, to show the step cycle.
+    bottom.fill_between(np.arange(len(angles)), 0, foot_error.max(), where=~stance[:, 0],
+                        color="grey", alpha=0.15, label="L1's group swinging")
+    bottom.set(xlabel="Frame", ylabel="Foot error (model units)")
+    bottom.legend()
+    fig.savefig(RESULTS / "frame_errors.png", dpi=150)
+    plt.close(fig)
+
+
 def main():
     # Pipeline: plan foot targets, evolve the joint angles, check the gait,
     # compare GA operators, convert the gait for Webots, then save the evidence.
@@ -241,6 +264,7 @@ def main():
     checks += ["Matched operator trials", "Webots motor limits, command speed and tracking"]
     write_csv("test_report.csv", ["Check", "Status"], [(name, "PASS") for name in checks])
     save_plots(history, comparison, angles, stance)
+    save_frame_plot(angles, feet, targets, stance, floor)
     print(f"{len(checks)} checks passed. Results saved in {RESULTS}.")
 
 
