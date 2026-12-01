@@ -16,7 +16,7 @@ import os
 import numpy as np
 
 from part2_nn import nn
-from part2_nn.ik.webots import CYCLES, save_gait, walk_all
+from part2_nn.webots import CYCLES, save_gait, walk_all
 from part2_nn.predict import write_gait
 from part2_nn.speed_data import RUNS, load_frames
 from part2_nn.train_speed import MODEL_PATH, OUT

@@ -24,7 +24,7 @@ import sys
 
 import numpy as np
 
-from part2_nn.ik.kinematics import FRAMES, MOTOR_HI, MOTOR_LO, MOTOR_NAMES
+from part2_nn.kinematics import FRAMES, MOTOR_HI, MOTOR_LO, MOTOR_NAMES
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 GA_DIR = os.path.join(ROOT, "data", "ga_gaits")
@@ -49,7 +49,7 @@ def check(path):
 
 def main():
     """Check every gait file, walk each in Webots, print the table and save the usable ones to speeds.json."""
-    from part2_nn.ik.webots import CYCLES, save_gait, walk_all      # Webots is only needed here
+    from part2_nn.webots import CYCLES, save_gait, walk_all      # Webots is only needed here
     files = sorted(glob.glob(os.path.join(GA_DIR, "*.csv")))
     if not files:
         raise SystemExit(f"no gaits in {GA_DIR}")

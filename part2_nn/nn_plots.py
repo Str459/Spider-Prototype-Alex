@@ -18,7 +18,7 @@ matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 import numpy as np
 
-from part2_nn.ik.kinematics import MOTOR_NAMES, plot_pose
+from part2_nn.kinematics import MOTOR_NAMES, plot_pose
 from part2_nn.predict import gait_for_speed
 from part2_nn.speed_data import HELD_OUT, RUNS, blend, load_frames
 from part2_nn.train_speed import OUT

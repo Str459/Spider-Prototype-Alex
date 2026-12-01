@@ -11,3 +11,7 @@ outputs/
 *_quick.npz
 *.wbproj
 *.mp4
+
+# Kacper GA run outputs (regenerate with run_part1.py / sweep_strides.py)
+ga-part1-python/results/
+ga-part1-python/Webots GA/controllers/ga_playback/gait_webots_rad.csv

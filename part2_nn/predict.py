@@ -15,8 +15,8 @@ import os
 import sys
 
 from part2_nn import nn
-from part2_nn.ik.kinematics import FRAMES, MOTOR_HI, MOTOR_LO
-from part2_nn.ik.webots import save_gait
+from part2_nn.kinematics import FRAMES, MOTOR_HI, MOTOR_LO
+from part2_nn.webots import save_gait
 from part2_nn.speed_data import HELD_OUT, ROOT, RUNS, inputs, unscale
 from part2_nn.train_speed import MODEL_PATH
 

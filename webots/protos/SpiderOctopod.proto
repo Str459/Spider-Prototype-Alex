@@ -39,7 +39,7 @@ PROTO SpiderOctopod [
            size 1.300000 0.400000 0.300000
         }
       }
-      HingeJoint {
+      DEF GA_R1_hip_joint HingeJoint {
         jointParameters HingeJointParameters {
           axis 0.000000 0.707108 0.707105
           anchor 0.487500 -0.200000 0.000000
@@ -77,7 +77,7 @@ PROTO SpiderOctopod [
                 }
               ]
             }
-            HingeJoint {
+            DEF GA_R1_thigh_joint HingeJoint {
               jointParameters HingeJointParameters {
                 anchor 0.000000 -0.500000 0.000000
               }
@@ -111,7 +111,7 @@ PROTO SpiderOctopod [
                       }
                     ]
                   }
-                  HingeJoint {
+                  DEF GA_R1_knee_joint HingeJoint {
                     jointParameters HingeJointParameters {
                       anchor 0.000000 -0.600000 0.000000
                     }
@@ -212,7 +212,7 @@ PROTO SpiderOctopod [
           }
         }
       }
-      HingeJoint {
+      DEF GA_R2_hip_joint HingeJoint {
         jointParameters HingeJointParameters {
           axis 0.000000 0.707108 0.707105
           anchor 0.162500 -0.200000 0.000000
@@ -246,7 +246,7 @@ PROTO SpiderOctopod [
                 }
               ]
             }
-            HingeJoint {
+            DEF GA_R2_thigh_joint HingeJoint {
               jointParameters HingeJointParameters {
                 anchor 0.000000 -0.500000 0.000000
               }
@@ -276,7 +276,7 @@ PROTO SpiderOctopod [
                       }
                     ]
                   }
-                  HingeJoint {
+                  DEF GA_R2_knee_joint HingeJoint {
                     jointParameters HingeJointParameters {
                       anchor 0.000000 -0.600000 0.000000
                     }
@@ -373,7 +373,7 @@ PROTO SpiderOctopod [
           }
         }
       }
-      HingeJoint {
+      DEF GA_R3_hip_joint HingeJoint {
         jointParameters HingeJointParameters {
           axis 0.000000 0.707108 0.707105
           anchor -0.162500 -0.200000 0.000000
@@ -407,7 +407,7 @@ PROTO SpiderOctopod [
                 }
               ]
             }
-            HingeJoint {
+            DEF GA_R3_thigh_joint HingeJoint {
               jointParameters HingeJointParameters {
                 anchor 0.000000 -0.500000 0.000000
               }
@@ -437,7 +437,7 @@ PROTO SpiderOctopod [
                       }
                     ]
                   }
-                  HingeJoint {
+                  DEF GA_R3_knee_joint HingeJoint {
                     jointParameters HingeJointParameters {
                       anchor 0.000000 -0.600000 0.000000
                     }
@@ -534,7 +534,7 @@ PROTO SpiderOctopod [
           }
         }
       }
-      HingeJoint {
+      DEF GA_R4_hip_joint HingeJoint {
         jointParameters HingeJointParameters {
           axis 0.000000 0.707108 0.707105
           anchor -0.487500 -0.200000 0.000000
@@ -568,7 +568,7 @@ PROTO SpiderOctopod [
                 }
               ]
             }
-            HingeJoint {
+            DEF GA_R4_thigh_joint HingeJoint {
               jointParameters HingeJointParameters {
                 anchor 0.000000 -0.500000 0.000000
               }
@@ -598,7 +598,7 @@ PROTO SpiderOctopod [
                       }
                     ]
                   }
-                  HingeJoint {
+                  DEF GA_R4_knee_joint HingeJoint {
                     jointParameters HingeJointParameters {
                       anchor 0.000000 -0.600000 0.000000
                     }
@@ -695,7 +695,7 @@ PROTO SpiderOctopod [
           }
         }
       }
-      HingeJoint {
+      DEF GA_L1_hip_joint HingeJoint {
         jointParameters HingeJointParameters {
           axis 0.000000 -0.707108 0.707105
           anchor 0.487500 0.200000 0.000000
@@ -729,7 +729,7 @@ PROTO SpiderOctopod [
                 }
               ]
             }
-            HingeJoint {
+            DEF GA_L1_thigh_joint HingeJoint {
               jointParameters HingeJointParameters {
                 anchor 0.000000 0.500000 0.000000
               }
@@ -759,7 +759,7 @@ PROTO SpiderOctopod [
                       }
                     ]
                   }
-                  HingeJoint {
+                  DEF GA_L1_knee_joint HingeJoint {
                     jointParameters HingeJointParameters {
                       anchor 0.000000 0.600000 0.000000
                     }
@@ -856,7 +856,7 @@ PROTO SpiderOctopod [
           }
         }
       }
-      HingeJoint {
+      DEF GA_L2_hip_joint HingeJoint {
         jointParameters HingeJointParameters {
           axis 0.000000 -0.707108 0.707105
           anchor 0.162500 0.200000 0.000000
@@ -890,7 +890,7 @@ PROTO SpiderOctopod [
                 }
               ]
             }
-            HingeJoint {
+            DEF GA_L2_thigh_joint HingeJoint {
               jointParameters HingeJointParameters {
                 anchor 0.000000 0.500000 0.000000
               }
@@ -920,7 +920,7 @@ PROTO SpiderOctopod [
                       }
                     ]
                   }
-                  HingeJoint {
+                  DEF GA_L2_knee_joint HingeJoint {
                     jointParameters HingeJointParameters {
                       anchor 0.000000 0.600000 0.000000
                     }
@@ -1017,7 +1017,7 @@ PROTO SpiderOctopod [
           }
         }
       }
-      HingeJoint {
+      DEF GA_L3_hip_joint HingeJoint {
         jointParameters HingeJointParameters {
           axis 0.000000 -0.707108 0.707105
           anchor -0.162500 0.200000 0.000000
@@ -1051,7 +1051,7 @@ PROTO SpiderOctopod [
                 }
               ]
             }
-            HingeJoint {
+            DEF GA_L3_thigh_joint HingeJoint {
               jointParameters HingeJointParameters {
                 anchor 0.000000 0.500000 0.000000
               }
@@ -1081,7 +1081,7 @@ PROTO SpiderOctopod [
                       }
                     ]
                   }
-                  HingeJoint {
+                  DEF GA_L3_knee_joint HingeJoint {
                     jointParameters HingeJointParameters {
                       anchor 0.000000 0.600000 0.000000
                     }
@@ -1178,7 +1178,7 @@ PROTO SpiderOctopod [
           }
         }
       }
-      HingeJoint {
+      DEF GA_L4_hip_joint HingeJoint {
         jointParameters HingeJointParameters {
           axis 0.000000 -0.707108 0.707105
           anchor -0.487500 0.200000 0.000000
@@ -1212,7 +1212,7 @@ PROTO SpiderOctopod [
                 }
               ]
             }
-            HingeJoint {
+            DEF GA_L4_thigh_joint HingeJoint {
               jointParameters HingeJointParameters {
                 anchor 0.000000 0.500000 0.000000
               }
@@ -1242,7 +1242,7 @@ PROTO SpiderOctopod [
                       }
                     ]
                   }
-                  HingeJoint {
+                  DEF GA_L4_knee_joint HingeJoint {
                     jointParameters HingeJointParameters {
                       anchor 0.000000 0.600000 0.000000
                     }

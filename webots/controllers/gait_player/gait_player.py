@@ -1,9 +1,11 @@
 """Play a gait on the Webots spider: outputs/<run>/best_gait.csv (a network gait from part2_nn, or a GA gait
 copied there: a header row of motor names, then 300 rows of motor angles), or any such .csv by path.
 
-controllerArgs (optional):  [ "<run name or csv path>", "<seconds per cycle>", "straight", "quit=<n>" ]
+controllerArgs (optional):  [ "<run name or csv path>", "<seconds per cycle>", "straight", "start=pose", "quit=<n>" ]
     defaults: run0, 2 s, open loop, never quit
     straight   heading feedback (see Straightener): keeps the robot on the line it starts on
+    start=pose begin in the gait's first pose at the body height it implies (the GA's stride gaits and the
+               network gaits made from them; needs supervisor TRUE)
     quit=<n>   stop the simulation after n cycles (needs supervisor TRUE; for headless tests)
 Prints the distance walked, sideways offset and heading change after every cycle.
 """
@@ -68,13 +70,14 @@ def main():
     run = pos[0] if pos else "run0"
     period = float(pos[1]) if len(pos) > 1 else 2.0
     straight = "straight" in words
+    start_pose = "start=pose" in words      # begin in the first pose, as gait_measure does for the GA's stride gaits
     quit_after = next((int(w.split("=")[1]) for w in words if w.startswith("quit=")), None)
     path = run if run.endswith(".csv") else os.path.join(RUNS, run, "best_gait.csv")
     names, frames = load_gait(path)
     print(f"gait_player: {len(frames)} frames from {os.path.normpath(path)}, {period:.1f} s per cycle"
           f"{', heading feedback on' if straight else ''}", flush=True)
 
-    if quit_after:
+    if quit_after or start_pose:
         from controller import Supervisor
         robot = Supervisor()
     else:
@@ -89,6 +92,21 @@ def main():
     def command(angles):
         for m, a in zip(motors, angles):
             m.setPosition(a)
+
+    if start_pose:
+        # the GA's stride gaits plan their foot lift for the body height of their first pose: place the robot in
+        # that pose at that height (lowest foot 0.014 m above the floor) instead of letting it settle from a crouch
+        sys.path.insert(0, os.path.join(HERE, "..", "..", ".."))
+        import numpy as np
+        from part2_nn.kinematics import forward_kinematics
+        body = robot.getSelf()
+        x, y, _ = body.getField("translation").getSFVec3f()
+        height = -forward_kinematics(np.array(frames[0]))[:, 3, 2].min() + 0.014
+        body.getField("translation").setSFVec3f([x, y, float(height)])
+        for name, angle in zip(names, frames[0]):
+            body.getFromProtoDef("GA_" + name).setJointPosition(angle)
+        command(frames[0])
+        body.resetPhysics()
 
     n, start, prev, line, cycle = len(frames), None, None, 0.0, -1   # line: direction (rad) in the world
     while robot.step(step) != -1:

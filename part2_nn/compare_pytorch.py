@@ -24,8 +24,22 @@ import torch
 
 from part2_nn import nn
 from part2_nn.speed_data import build
-from part2_nn.torch_twin import torch_copy
 from part2_nn.train_speed import OUT, make_model, rmse_deg
+
+ACT = {"tanh": torch.nn.Tanh, "relu": torch.nn.ReLU, "sigmoid": torch.nn.Sigmoid, "linear": torch.nn.Identity}
+
+
+def torch_copy(model):
+    """A torch.nn.Sequential with the same layers, activations and weights (float64) as a numpy MLP."""
+    layers = []
+    for i, act in enumerate(model._acts()):
+        W, b = model.params[2 * i], model.params[2 * i + 1]
+        lin = torch.nn.Linear(W.shape[0], W.shape[1]).double()
+        with torch.no_grad():
+            lin.weight.copy_(torch.from_numpy(W.T.copy()))      # torch stores (out, in), we store (in, out)
+            lin.bias.copy_(torch.from_numpy(b.copy()))
+        layers += [lin, ACT[act]()]
+    return torch.nn.Sequential(*layers)
 
 
 def torch_optimizer(cfg, params):

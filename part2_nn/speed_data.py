@@ -42,7 +42,7 @@ import os
 
 import numpy as np
 
-from part2_nn.ik.kinematics import FRAMES, MOTOR_HI, MOTOR_LO
+from part2_nn.kinematics import FRAMES, MOTOR_HI, MOTOR_LO
 
 from part2_nn.measure_speeds import GA_DIR, MIN_GAITS, ROOT, SPEEDS
 

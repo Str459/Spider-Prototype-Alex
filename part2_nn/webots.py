@@ -1,5 +1,5 @@
 """Gait files and Webots: save a gait, walk gaits headless in Webots, read back what happened.
-(Used by measure_speeds, predict, benchmark, gait_test and foot_gait.)
+(Used by measure_speeds, predict and benchmark.)
 
 Everything Webots needs is in this repository: webots/worlds/spider.wbt (the course's world, its standing
 start state kept), webots/protos/SpiderOctopod.proto and the measuring controller
@@ -8,6 +8,7 @@ webots/controllers/gait_measure. A gait is a folder holding best_gait.csv (a hea
 that folder, runs Webots headless, and parses the controller's line
 "measure <folder>: forward +x.xxx slide +x.xxx pitch +x.xxx fell +x ..." plus its path line (heading).
 """
+import json
 import os
 import queue
 import re
@@ -16,14 +17,23 @@ from concurrent.futures import ThreadPoolExecutor
 
 import numpy as np
 
-from part2_nn.ik.kinematics import MOTOR_NAMES
+from part2_nn.kinematics import MOTOR_NAMES
 
-ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))   # spider_rebuild
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))   # spider_rebuild
 WORLDS = os.path.join(ROOT, "webots", "worlds")
 # Webots R2025a's default install folder on Windows; set WEBOTS_EXE when it is elsewhere
 WEBOTS = os.environ.get("WEBOTS_EXE", os.path.join(os.environ.get("LOCALAPPDATA", ""), "Programs", "Webots",
                                                    "msys64", "mingw64", "bin", "webots.exe"))
-CYCLES = 4                  # 4 cycles of 2 s, the length every reference result uses
+CYCLES = 4                  # gait cycles per walk, the length every reference result uses
+# How the GA's gaits must be played (data/ga_gaits/cycle.json, written with the gaits); the network's gaits copy
+# the GA's, so they are played the same way:
+#   period_s  seconds per 300-frame cycle: a gait is only the same gait at the pace it was made for
+#   start     "pose": begin in the gait's first pose at the body height it implies (gaits whose foot lift was
+#             planned for that height); "stand": stand up, then move into the first pose
+_CYCLE = os.path.join(ROOT, "data", "ga_gaits", "cycle.json")
+_GA = json.load(open(_CYCLE)) if os.path.exists(_CYCLE) else {}
+GA_PERIOD_S = _GA.get("period_s", 2.0)
+GA_START = _GA.get("start", "stand")
 PARALLEL = 6                # Webots instances at once
 TIMEOUT_S = 900             # one 4-cycle walk takes well under a minute; this only catches a hung Webots
 # Each Webots instance needs its own port for its controller. Left to choose, instances started at the same
@@ -44,14 +54,17 @@ def save_gait(name, angles):
     return folder
 
 
-def walk(run_dir, cycles=CYCLES):
-    """Walk <run_dir>/best_gait.csv in Webots (headless) -> {"forward", "slide", "pitch", "fell", "heading_deg", ...}.
+def walk(run_dir, cycles=CYCLES, period=None, start=None):
+    """Walk <run_dir>/best_gait.csv in Webots (headless) for `cycles` cycles of `period` seconds, starting the way
+    `start` says (defaults: how the GA gaits are played) -> {"forward", "slide", "pitch", "fell", "heading_deg", ...}.
     Raises RuntimeError naming the gait if Webots hangs or prints no usable measurement."""
+    period, start = period or GA_PERIOD_S, start or GA_START
     run = os.path.abspath(run_dir).replace("\\", "/")          # forward slashes: the path goes into a .wbt string
     with open(os.path.join(WORLDS, "spider.wbt")) as f:
         world = f.read()
     world = re.sub(r'^  controller ".*"$', '  controller "gait_measure"', world, flags=re.M)
-    world = re.sub(r"^  controllerArgs .*$", f'  controllerArgs ["{run}" "cycles={cycles}"]', world, flags=re.M)
+    world = re.sub(r"^  controllerArgs .*$",
+                   f'  controllerArgs ["{run}" "cycles={cycles}" "period={period}" "start={start}"]', world, flags=re.M)
     path = os.path.join(WORLDS, f"_walk_{os.path.basename(run)}.wbt")      # temp world next to the protos
     with open(path, "w") as f:
         f.write(world)
@@ -80,12 +93,12 @@ def walk(run_dir, cycles=CYCLES):
     return m
 
 
-def walk_all(folders):
+def walk_all(folders, period=None, start=None):
     """Walk every folder, PARALLEL at a time -> {folder: measurements, or None if that walk failed}.
     A failed walk is printed and skipped, so one bad gait does not throw away all the other results."""
     def safe(folder):
         try:
-            return walk(folder)
+            return walk(folder, period=period, start=start)
         except RuntimeError as e:
             print(f"walk failed: {e}", flush=True)
             return None

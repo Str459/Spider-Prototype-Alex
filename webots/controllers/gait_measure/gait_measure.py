@@ -1,15 +1,15 @@
 """Walk one gait on the Webots spider and print what really happened (a Supervisor controller).
 
-    controllerArgs ["<folder with best_gait.csv>", "cycles=4"]       (run headless by part2_nn/ik/webots.py)
+    controllerArgs ["<folder with best_gait.csv>", "cycles=4", "period=2.0"]   (run headless by part2_nn/webots.py)
 
 The gait is a folder (absolute, or relative to spider_rebuild/) holding best_gait.csv: a header row of the
-24 motor names, then 300 rows of motor angles = one cycle, played in 2 s. The robot stands up, that state
+24 motor names, then 300 rows of motor angles = one cycle, played in `period` seconds. The robot stands up, that state
 is saved, the gait's first pose is taken over 1.5 s, then `cycles` cycles are played, interpolating
 between frames every physics step. Every step the body position and orientation and the 24 measured joint
 angles are recorded; the feet are placed with the forward kinematics of the measured angles (exact for
 rigid links, and it sees a leg blocked by self-collision, which the commanded angles would not).
 
-Prints (one line each, parsed by part2_nn/ik/webots.py):
+Prints (one line each, parsed by part2_nn/webots.py):
     measure <run>: forward  drift  turn  min_height  low_time  fell  lift  idle_legs  slide  pitch  nose_down
     path <run>: walked  sideways  heading (deg)  curvature  radius  bow from straight
     one line per leg: lift, time on the floor, slide, stepping
@@ -27,10 +27,13 @@ sys.path.insert(0, ROOT)
 import numpy as np                                                   # noqa: E402 (needs the path above)
 from controller import Supervisor                                    # noqa: E402
 
-from part2_nn.ik.kinematics import LEGS, MOTOR_NAMES, SIDE, forward_kinematics   # noqa: E402
+from part2_nn.kinematics import LEGS, MOTOR_NAMES, SIDE, forward_kinematics   # noqa: E402
 
-PERIOD_S = 2.0              # seconds per gait cycle (300 frames)
+PERIOD_S = 2.0              # seconds per gait cycle (300 frames); controllerArgs "period=" overrides it
 SETTLE_S = 1.5              # time to move from the standing pose into the gait's first pose
+START_POSE = False          # controllerArgs "start=pose": begin in the gait's first pose (see Walker.walk)
+POSE_SETTLE_S = 0.8         # settling time after placing the robot in its first pose (as the GA's own playback)
+FOOT_CLEARANCE = 0.014      # body placed so the lowest foot is this far above the floor (as the GA's own playback)
 STAND = np.tile([0.0, -1.07, 0.58], 8) * np.repeat(SIDE, 3)          # stock standing pose
 MIN_BODY_HEIGHT = 0.25      # body centre height (m); the box is 0.3 tall, so below this it sags towards the floor
 CONTACT_Z = 0.04            # a foot tip (tibia end, radius 0.02) below this height is on the floor
@@ -85,11 +88,25 @@ class Walker:
         return x, y, z, math.atan2(r[3], r[0]), r[8]
 
     def walk(self, frames, cycles):
-        """Restore the start state, settle into frame 0, play `cycles` cycles -> measurements (dict)."""
+        """Restore the start state, get into frame 0, play `cycles` cycles -> measurements (dict).
+        Default: from the standing start, move into frame 0 over SETTLE_S. START_POSE: place the robot directly in
+        frame 0 with its body at the height that pose implies (lowest foot FOOT_CLEARANCE above the floor), then
+        settle. A gait whose foot lift was planned for its own body height (the GA's stride family) only keeps
+        that clearance when it starts this way; standing up from a crouch leaves the body lower."""
         self.robot.loadState("start")
         self.robot.resetPhysics()
-        self.command(frames[0])
-        self.wait(SETTLE_S)
+        if START_POSE:
+            x, y, _ = self.robot.getField("translation").getSFVec3f()
+            height = -forward_kinematics(frames[0])[:, 3, 2].min() + FOOT_CLEARANCE
+            self.robot.getField("translation").setSFVec3f([x, y, float(height)])
+            for name, angle in zip(MOTOR_NAMES, frames[0]):
+                self.robot.getFromProtoDef("GA_" + name).setJointPosition(float(angle))
+            self.command(frames[0])
+            self.robot.resetPhysics()
+            self.wait(POSE_SETTLE_S)
+        else:
+            self.command(frames[0])
+            self.wait(SETTLE_S)
         x0, y0, _, yaw0, _ = self.pose()
         x, y, yaw = x0, y0, yaw0
         n = len(frames)
@@ -145,8 +162,12 @@ def report(run, m, cycles):
 
 if __name__ == "__main__":
     args = sys.argv[1:]
-    run = next(a for a in args if not a.startswith("cycles="))
-    cycles = int(next((a.split("=", 1)[1] for a in args if a.startswith("cycles=")), 4))
+    keys = ("cycles", "period", "start")
+    options = dict(a.split("=", 1) for a in args if "=" in a and a.split("=", 1)[0] in keys)
+    run = next(a for a in args if a.split("=", 1)[0] not in keys)
+    cycles = int(options.get("cycles", 4))
+    PERIOD_S = float(options.get("period", PERIOD_S))     # the pace the gait was made for (walk() reads these globals)
+    START_POSE = options.get("start") == "pose"
     folder = run if os.path.isabs(run) else os.path.join(ROOT, run)
     frames = np.loadtxt(os.path.join(folder, "best_gait.csv"), delimiter=",", skiprows=1)
     walker = Walker()
