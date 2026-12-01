@@ -63,3 +63,10 @@ To retrain on a new set of gaits:
 2. Run `python -m part2_nn.measure_speeds`. It checks each file and stops with a clear message if the format is wrong. It then walks each gait in Webots and saves the measured speeds, warning about gaits that fell, idle legs, or two gaits at nearly the same speed.
 3. Rerun everything from `train_speed` down. The test and validation speeds are chosen from the gaits present (`speed_data.choose_splits`), so nothing else needs editing.
 
+## Reproducing the results
+The GA uses fixed seeds and gives the same gaits on any machine with the same NumPy random streams: run on two different computers, `sweep_strides.py` and `run_part1.py` produced byte-identical gaits and operator comparisons. `requirements.txt` lists the tested versions (numpy 2.5.4, matplotlib 3.11.2); a much newer NumPy may change its random streams and so the gaits.
+
+Webots physics is deterministic for a given version, so `measure_speeds` and `benchmark` repeat exactly with Webots R2025a. The trained network is committed (`part2_nn/models/speed_model.npz`), so `predict`, `benchmark`, `nn_plots` and `compare_pytorch` reproduce the numbers above without retraining.
+
+Retraining with `train_speed` can differ in the last decimal places on another computer, because the maths library may add numbers in a different order and those differences grow over training. That can change the selected architecture: 128x128 won the leave-one-speed-out comparison by only 0.003° over 16x16 (0.268° against 0.271°). In the same experiments 16x16 scored 0.225° on the test speed, against 0.222° for the final 128x128 model, so the conclusions do not change. Timings depend on the machine.
+
