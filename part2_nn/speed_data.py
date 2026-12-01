@@ -5,22 +5,21 @@
     python -m part2_nn.speed_data      # self-check
 
 The pipeline (the module brief: "the GA as the data generator and the NN as the controller"):
-    1. Part 1's GA evolves one gait per target speed (its target= mode: the fitness rewards walking a
-       target distance, every other term kept). All 9 are refined from the same starting gait, so
-       neighbouring speeds are similar gaits (1-2 deg mean joint-angle change between neighbours), which
-       is what makes interpolating between them meaningful. Each was then steered straight.
-    2. Each gait (data/ga_gaits/<run>.csv: 300 frames = one 2 s cycle x 24 angles) is walked 4 cycles in
-       Webots and its real speed measured (RUNS below).
+    1. Part 1's GA (ga-part1-python/sweep_strides.py) is run at several stride lengths, the same GA and
+       settings each time, so it gives one family of gaits where only the stride differs. Neighbouring
+       strides are similar gaits, which is what makes interpolating between them meaningful.
+    2. Each gait (data/ga_gaits/<run>.csv: 300 frames = one cycle x 24 angles; 4.8 s per cycle, from
+       cycle.json) is walked 4 cycles in Webots and its real speed measured (RUNS below).
     3. Every frame k of every gait becomes one training sample: input (sin, cos of the frame's phase,
-       the gait's measured speed), target its 24 angles. 8 gaits x 300 frames = 2400 samples; the 9th
-       gait is the test set.
+       the gait's measured speed), target its 24 angles. With 8 gaits the final model trains on
+       7 x 300 = 2100 samples; the median-speed gait (stride_0.40) is the test set.
 
 Inputs
     sin(phase), cos(phase): phase = 2 pi k / 300 for frame k. Two numbers instead of one so the
         input is continuous around the cycle (frame 299 is next to frame 0, not 299 units away).
     speed: the gait's measured speed in Webots (metres per cycle over 4 cycles, measure_speeds.py), not its
         GA target: the network should learn what the gait actually does.
-        Normalised with the training speeds' mean and std so all inputs have a similar scale.
+        Normalised with the non-test speeds' mean and std so all inputs have a similar scale.
 Outputs
     the 24 angles scaled per joint to [-1/1.1, 1/1.1] using the motor limits:
         y = (angle - mid) / (1.1 * half)
@@ -82,7 +81,7 @@ def choose_splits(runs):
 
 
 RUNS = _load_speeds()
-HELD_OUT, FOLDS = choose_splits(RUNS)    # with our 9 gaits: straight060 (0.366) and 030 / 055 / 070
+HELD_OUT, FOLDS = choose_splits(RUNS)    # with the 8 stride gaits: stride_0.40 (0.252) and 0.28 / 0.36 / 0.48
 MID = (MOTOR_HI + MOTOR_LO) / 2         # centre of each motor's range
 HALF = 1.1 * (MOTOR_HI - MOTOR_LO) / 2  # half the range, +10% margin
 

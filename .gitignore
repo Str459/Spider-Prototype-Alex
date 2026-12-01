@@ -10,8 +10,11 @@ __pycache__/
 outputs/
 *_quick.npz
 *.wbproj
+.*.jpg
 *.mp4
 
 # Kacper GA run outputs (regenerate with run_part1.py / sweep_strides.py)
 ga-part1-python/results/
 ga-part1-python/Webots GA/controllers/ga_playback/gait_webots_rad.csv
+ga-part1-python/Webots GA/controllers/ga_playback/retarget_metrics.json
+ga-part1-python/Webots GA/controllers/ga_playback/physics_test.json

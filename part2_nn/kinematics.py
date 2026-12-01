@@ -1,5 +1,5 @@
-"""Geometry of the Webots spider (SpiderOctopod.proto): motor limits, leg forward kinematics, a
-self-collision check and a 3D pose plot. Everything the measuring and the plots need from the robot lives here.
+"""Geometry of the Webots spider (SpiderOctopod.proto): motor limits, leg forward kinematics and a
+3D pose plot. Everything the measuring and the plots need from the robot lives here.
 
     cd spider_rebuild
     python -m part2_nn.kinematics      # self-check
@@ -19,18 +19,12 @@ LEGS = ["L1", "L2", "L3", "L4", "R4", "R3", "R2", "R1"]
 MOTOR_NAMES = [f"{leg}_{j}_joint" for leg in LEGS for j in ("hip", "thigh", "knee")]   # Webots motor names
 MOTOR_LO = np.tile([-1.5708, -1.5708, -2.0], 8)                # motor limits from SpiderOctopod.proto
 MOTOR_HI = np.tile([1.5708, 1.5708, 1.0], 8)
-# Left-leg base-pose ranges (12 values = L1..L4): hip fan [-1.2, 1.2], thigh [-1.5, 0] keeps the leg
-# below the body, knee [-0.5, 1] keeps the mirrored right knee (-knee) inside its [-2, 1] motor range.
-POSE_LO = np.tile([-1.2, -1.5, -0.5], 4)
-POSE_HI = np.tile([1.2, 0.0, 1.0], 4)
 
 HIP_X = np.array([0.4875, 0.1625, -0.1625, -0.4875])
 SIDE = np.repeat([1.0, -1.0], 4)                               # +1 left legs, -1 right legs
 HIP_POS = np.stack([np.concatenate([HIP_X, HIP_X[::-1]]), 0.2 * SIDE, np.zeros(8)], axis=1)
 SEG_LEN = np.array([0.5, 0.6, 0.7])                            # coxa, thigh, tibia (m)
-SEG_RADIUS = np.array([0.03, 0.028, 0.02])                     # coxa cylinder, thigh 0.04 box, tibia cylinder
 BODY_HALF = np.array([0.65, 0.2, 0.15])
-COLLISION_GAP = 0.02                                           # clearance kept between leg surfaces (m)
 
 _c = np.cos(np.pi / 4)
 _HIP_AXIS = np.stack([np.zeros(8), -_c * SIDE, np.full(8, _c)], axis=1)
@@ -57,38 +51,6 @@ def forward_kinematics(angles):
     p2 = p1 + SEG_LEN[1] * _rodrigues(coxa, ex, thigh)
     p3 = p2 + SEG_LEN[2] * _rodrigues(down, ex, thigh + knee)
     return np.stack([np.broadcast_to(HIP_POS, p1.shape), p1, p2, p3], axis=-2)
-
-
-def _segment_distance(p1, q1, p2, q2):
-    """Closest distance between segments p1-q1 and p2-q2 (broadcasting)."""
-    d1, d2, r = q1 - p1, q2 - p2, p1 - p2
-    a, e = (d1 * d1).sum(-1), (d2 * d2).sum(-1)
-    b, c, f = (d1 * d2).sum(-1), (d1 * r).sum(-1), (d2 * r).sum(-1)
-    denom = a * e - b * b
-    s = np.where(denom > 1e-12, np.clip((b * f - c * e) / np.maximum(denom, 1e-12), 0, 1), 0.0)
-    t = (b * s + f) / e
-    s = np.where(t < 0, np.clip(-c / a, 0, 1), np.where(t > 1, np.clip((b - c) / a, 0, 1), s))
-    t = np.clip(t, 0, 1)
-    return np.linalg.norm(p1 + d1 * s[..., None] - p2 - d2 * t[..., None], axis=-1)
-
-
-def collision_fraction(frames):
-    """frames (..., T, 24) -> fraction of frames (...) where a leg segment touches a segment of the
-    next or next-but-one leg, or a thigh/tibia enters the body box (as Webots selfCollision would).
-    Segments are capsules of the proto's thickness."""
-    pts = forward_kinematics(frames)
-    start, end = pts[..., :-1, :], pts[..., 1:, :]                         # (..., T, 8, 3 segs, 3)
-    hit = np.zeros(pts.shape[:-3], bool)
-    reach = SEG_RADIUS[:, None] + SEG_RADIUS[None, :] + COLLISION_GAP
-    for shift in (1, 2):                                                   # neighbours on the leg ring
-        o_start, o_end = np.roll(start, -shift, axis=-3), np.roll(end, -shift, axis=-3)
-        d = _segment_distance(start[..., :, None, :], end[..., :, None, :],
-                              o_start[..., None, :, :], o_end[..., None, :, :])
-        hit |= (d < reach).any(axis=(-1, -2, -3))
-    w = np.linspace(0, 1, 5)[:, None]                                      # coxa is jointed to the body: exempt
-    seg_pts = start[..., 1:, None, :] + w * (end - start)[..., 1:, None, :]
-    hit |= (np.abs(seg_pts) < BODY_HALF + SEG_RADIUS[1]).all(-1).any(axis=(-1, -2, -3))
-    return hit.mean(axis=-1)
 
 
 def plot_pose(ax, angles, title=None):
@@ -136,8 +98,4 @@ if __name__ == "__main__":
     stand = np.tile([0.0, -1.07, 0.58], 8) * np.repeat(SIDE, 3)          # stock standing pose, right legs mirrored
     feet_z = forward_kinematics(stand)[:, 3, 2]
     assert np.ptp(feet_z) < 1e-9 and feet_z[0] < -BODY_HALF[2]           # all 8 feet at one height, below the body
-    assert collision_fraction(stand[None])[()] == 0
-    crossed = stand.copy()
-    crossed[0], crossed[3] = 1.2, -1.2                     # L1 swung back into L2 swung forward
-    assert collision_fraction(crossed[None])[()] == 1
     print(f"kinematics self-check passed (standing: body {-feet_z[0]:.3f} m above the feet)")

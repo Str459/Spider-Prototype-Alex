@@ -1,6 +1,6 @@
 """Walk one gait on the Webots spider and print what really happened (a Supervisor controller).
 
-    controllerArgs ["<folder with best_gait.csv>", "cycles=4", "period=2.0"]   (run headless by part2_nn/webots.py)
+    controllerArgs ["<folder with best_gait.csv>", "cycles=4", "period=4.8", "start=pose"]   (run headless by part2_nn/webots.py)
 
 The gait is a folder (absolute, or relative to spider_rebuild/) holding best_gait.csv: a header row of the
 24 motor names, then 300 rows of motor angles = one cycle, played in `period` seconds. The robot stands up, that state
@@ -13,8 +13,7 @@ Prints (one line each, parsed by part2_nn/webots.py):
     measure <run>: forward  drift  turn  min_height  low_time  fell  lift  idle_legs  slide  pitch  nose_down
     path <run>: walked  sideways  heading (deg)  curvature  radius  bow from straight
     one line per leg: lift, time on the floor, slide, stepping
-then quits Webots. These are the same measurements, with the same definitions, as the GA trainer's
-measure mode, so results from both are comparable.
+then quits Webots (also when something fails, so a parallel run never waits for its timeout).
 """
 import math
 import os
@@ -169,8 +168,10 @@ if __name__ == "__main__":
     PERIOD_S = float(options.get("period", PERIOD_S))     # the pace the gait was made for (walk() reads these globals)
     START_POSE = options.get("start") == "pose"
     folder = run if os.path.isabs(run) else os.path.join(ROOT, run)
-    frames = np.loadtxt(os.path.join(folder, "best_gait.csv"), delimiter=",", skiprows=1)
     walker = Walker()
-    report(run, walker.walk(frames, cycles), cycles)
-    walker.wait(0.5)                                     # let Webots forward the printout before quitting
-    walker.sup.simulationQuit(0)
+    try:
+        frames = np.loadtxt(os.path.join(folder, "best_gait.csv"), delimiter=",", skiprows=1)
+        report(run, walker.walk(frames, cycles), cycles)
+        walker.wait(0.5)                                 # let Webots forward the printout before quitting
+    finally:
+        walker.sup.simulationQuit(0)                     # quit even after an error (webots.py reports it as failed)

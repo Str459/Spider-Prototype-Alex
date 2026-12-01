@@ -1,19 +1,24 @@
 """Step 1 of the data pipeline: check every GA gait and measure its real speed in Webots.
 
     cd spider_rebuild
-    python -m part2_nn.measure_speeds          # -> data/ga_gaits/speeds.json
+    python -m part2_nn.measure_speeds          # -> data/ga_gaits/speeds.json + physics_check.txt
     python -m part2_nn.measure_speeds --check  # self-check of the file check only (no Webots)
 
 Put the GA's gaits in data/ga_gaits/ as <name>.csv, one gait per file, in the format the GA writes:
-a header row with the 24 Webots motor names, then 300 rows (one cycle, 2 s) of 24 motor angles in
-radians, legs in the brief's order L1 L2 L3 L4 R4 R3 R2 R1, each (hip, thigh, knee).
-For option A the gaits should be one family at different speeds (the GA's target-speed mode, each run
-started from the same gait), at least MIN_GAITS of them: the network interpolates between neighbouring
-speeds, which only means something if neighbouring gaits are similar.
+a header row with the 24 Webots motor names, then 300 rows (one cycle; its length and how a walk starts
+are in cycle.json) of 24 motor angles in radians, legs in the brief's order L1 L2 L3 L4 R4 R3 R2 R1,
+each (hip, thigh, knee).
+For option A the gaits should be one family at different speeds (the same GA run at several strides,
+ga-part1-python/sweep_strides.py), at least MIN_GAITS of them: the network interpolates between
+neighbouring speeds, which only means something if neighbouring gaits are similar.
 
 Each gait is checked (shape, motor names, angles inside the motor limits), then walked 4 cycles in
 Webots with self-collision on; its speed (forward distance / 4, metres per cycle) is what the network
 is given as input: what the gait really does in physics, not what the GA aimed for.
+This walk is also the GA's validation in physics. The GA scores its poses mainly on foot positions (how
+closely the feet follow its planned walking pattern, plus floor penetration and smoothness), never by walking, so this is where each gait is first checked for
+walking: distance, foot sliding, tilt, heading and legs stepping, the same measures the benchmark later
+uses for the network. The table is saved next to the gaits as physics_check.txt.
 Gaits that fell, failed to run or did not move forward are left out of speeds.json (a partial distance
 would pair a normal-looking gait with a wrong speed); they are listed so they can be fixed or removed.
 """
@@ -58,17 +63,21 @@ def main():
     folders = {n: save_gait("ga_" + n, check(p)) for n, p in zip(names, files)}
     walked = walk_all(folders.values())
     speeds, left_out = {}, []
-    print(f"{'gait':24s} {'m/cycle':>8s} {'legs stepping':>14s}")
+    table = [f"The GA's gaits walked {CYCLES} cycles in Webots (self-collision on): validation in physics", "",
+             f"{'gait':24s} {'m/cycle':>8s} {'forward':>8s} {'slide':>7s} {'tilt':>6s} {'heading':>8s} {'legs stepping':>14s}"]
     for n, folder in folders.items():
         m = walked[folder]
         if m is None or m.get("fell") or m["forward"] <= 0:
             left_out.append(n)
             why = "walk failed" if m is None else "fell" if m.get("fell") else "no forward motion"
-            print(f"{n:24s} {'-':>8s}   left out: {why}")
+            table.append(f"{n:24s} {'-':>8s}   left out: {why}")
             continue
         speeds[n] = round(m["forward"] / CYCLES, 6)
         flag = "  <- idle legs: check this gait" if m.get("idle_legs") else ""
-        print(f"{n:24s} {speeds[n]:8.3f} {8 - m.get('idle_legs', 0):11.0f}/8{flag}")
+        table.append(f"{n:24s} {speeds[n]:8.3f} {m['forward']:7.2f}m {m.get('slide', np.nan):6.2f}m "
+                     f"{np.degrees(m.get('pitch', np.nan)):5.1f}d {m['heading_deg']:+7.1f}d "
+                     f"{8 - m.get('idle_legs', 0):11.0f}/8{flag}")
+    print("\n".join(table))
     v = np.sort(list(speeds.values()))
     if len(v) < 4:          # fewer than option A can train on at all: likely a Webots problem, so keep the old file
         raise SystemExit(f"only {len(v)} gaits measured successfully: {SPEEDS} NOT written (the old one is kept). "
@@ -80,6 +89,8 @@ def main():
               "with different targets; keep one of them")
     with open(SPEEDS, "w") as fh:
         json.dump(speeds, fh, indent=1)
+    with open(os.path.join(GA_DIR, "physics_check.txt"), "w") as fh:
+        fh.write("\n".join(table) + "\n")
     print(f"saved {SPEEDS} ({len(speeds)} gaits{'; left out: ' + ', '.join(left_out) if left_out else ''})")
 
 

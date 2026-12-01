@@ -4,7 +4,7 @@ No ML library is used: forward pass, backpropagation, loss, optimisers, mini-bat
 early stopping, saving/loading and a numerical gradient check are all here, so every step of
 learning can be explained and checked. PyTorch appears only in compare_pytorch.py.
 
-    model = MLP([3, 64, 64, 3], hidden="tanh", output="tanh")      # the per-leg IK network
+    model = MLP([3, 128, 128, 24], hidden="tanh", output="tanh")   # the speed network (train_speed.py picks the sizes)
     hist = train(model, X, Y, Xval, Yval, Adam(1e-3), epochs=500, batch_size=512, patience=40)
     save(model, "model.npz"); model, extra = load("model.npz")
 
@@ -178,7 +178,7 @@ def load(path):
 
 def gradient_check(model, X, Y, eps=1e-6):
     """Largest relative difference between backprop gradients and central finite differences
-    (dL/dp ~ (L(p+eps) - L(p-eps)) / 2 eps) over every weight. ~1e-7 or less means backprop is right."""
+    (dL/dp ~ (L(p+eps) - L(p-eps)) / 2 eps) over every weight. Below 1e-5 (the self-check's threshold) means backprop is right."""
     _, d = mse(model.forward(X), Y)
     analytic = [g.copy() for g in model.backward(d)]
     worst = 0.0

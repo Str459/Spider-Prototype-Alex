@@ -1,0 +1,11 @@
+The GA's gaits walked 4 cycles in Webots (self-collision on): validation in physics
+
+gait                      m/cycle  forward   slide   tilt  heading  legs stepping
+stride_0.24                 0.151    0.60m   2.72m   0.1d    -0.1d           8/8
+stride_0.28                 0.177    0.71m   3.02m   0.1d    -0.5d           8/8
+stride_0.32                 0.202    0.81m   3.36m   0.1d    -0.1d           8/8
+stride_0.36                 0.222    0.89m   3.78m   0.1d    -0.2d           8/8
+stride_0.40                 0.252    1.01m   4.22m   0.1d    -0.5d           8/8
+stride_0.44                 0.277    1.11m   4.38m   0.1d    -0.1d           8/8
+stride_0.48                 0.310    1.24m   4.76m   0.1d    -0.0d           8/8
+stride_0.60                 0.336    1.34m   4.73m   0.2d    -0.2d           8/8

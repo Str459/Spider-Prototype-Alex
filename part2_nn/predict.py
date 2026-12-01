@@ -2,21 +2,26 @@
 
     cd spider_rebuild
     python -m part2_nn.predict                    # the held-out test speed -> outputs/nn_speed_<speed>/
-    python -m part2_nn.predict 0.12 0.24 0.30 0.45
+    python -m part2_nn.predict 0.18 0.24 0.30
 
 This is the network as the controller: give it a speed, it gives every joint angle of one cycle (one forward
 pass per frame: input [sin phase, cos phase, normalised speed] -> 24 angles). It writes the same
 best_gait.csv format as the GA (header of motor names, 300 rows of motor angles), so the network's gaits are
 walked exactly like the GA's: python -m part2_nn.benchmark compares them in Webots, and the Webots
-gait_player plays one (webots/worlds/spider.wbt, controllerArgs ["nn_speed_0.300"]).
+gait_player plays one (webots/worlds/spider.wbt, controllerArgs ["nn_speed_0.300" "4.8" "start=pose"]: the
+GA gaits' 4.8 s per cycle, starting in the first pose).
 """
 import json
 import os
 import sys
 
+import numpy as np
+
 from part2_nn import nn
 from part2_nn.kinematics import FRAMES, MOTOR_HI, MOTOR_LO
-from part2_nn.webots import save_gait
+from part2_nn.webots import GA_PERIOD_S, save_gait
+
+MAX_JOINT_SPEED = 1.9       # rad/s: the GA rejects gaits at or above this (Webots' motors allow 2.0)
 from part2_nn.speed_data import HELD_OUT, ROOT, RUNS, inputs, unscale
 from part2_nn.train_speed import MODEL_PATH
 
@@ -38,6 +43,10 @@ def write_gait(speed, model_path=MODEL_PATH):
     frames = gait_for_speed(speed, model_path)
     if frames.shape != (FRAMES, 24) or (frames < MOTOR_LO).any() or (frames > MOTOR_HI).any():
         raise ValueError(f"network gait for {speed} is not {FRAMES} x 24 legal motor angles")
+    rate = np.abs(np.roll(frames, -1, axis=0) - frames).max() * FRAMES / GA_PERIOD_S   # fastest joint, wrapping the cycle
+    if rate >= MAX_JOINT_SPEED:
+        print(f"warning: network gait for {speed:.3f} moves a joint at {rate:.2f} rad/s, at or above the GA's "
+              f"{MAX_JOINT_SPEED} rad/s limit", flush=True)
     out = save_gait(f"nn_speed_{speed:.3f}", frames)
     with open(os.path.join(out, "nn_info.json"), "w") as f:
         json.dump({"source": "part2_nn speed network", "model": os.path.relpath(model_path, ROOT),
